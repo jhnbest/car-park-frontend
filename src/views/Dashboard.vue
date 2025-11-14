@@ -1,6 +1,5 @@
 <template>
   <div class="dashboard-view">
-    <!-- <WelcomeBanner /> -->
     <div class="stats-container">
       <StatsCard 
         v-for="stat in stats" 
@@ -8,15 +7,24 @@
         :stat="stat"
       />
     </div>
+
+    <div class="dashboard-toolbar">
+      <span>园区列表</span>
+    </div>
+
     <div class="card-grid">
       <ParkCard 
         v-for="park in parks" 
         :key="park.id"
         :park="park"
-        @view-details="onViewDetails"
-        @manage-permission="onManagePermission"
+        @update:park="onParkDataUpdate"
       />
     </div>
+
+    <el-empty 
+      v-if="parks.length === 0 && !loading" 
+      description="暂无园区数据"
+    />
   </div>
 </template>
 
@@ -24,6 +32,8 @@
 import WelcomeBanner from '@/components/dashboard/WelcomeBanner'
 import StatsCard from '@/components/dashboard/StatsCard'
 import ParkCard from '@/components/dashboard/ParkCard'
+import { parkDataService } from '@/services/park-data-service'
+import { initJieLinkSystems } from '@/config/jslink-systems'
 
 export default {
   name: 'Dashboard',
@@ -34,34 +44,90 @@ export default {
   },
   data() {
     return {
-      stats: [
-        { title: '园区数量', value: '12', icon: 'el-icon-office-building', trendIcon: 'el-icon-caret-top', trendText: '已接入全部园区' },
-        { title: '道闸数量', value: '86', icon: 'el-icon-guide', trendIcon: 'el-icon-caret-top', trendText: '较上月增加3个' },
-        { title: '注册车辆', value: '4,526', icon: 'el-icon-user', trendIcon: 'el-icon-caret-top', trendText: '今日新增32辆' },
-      ],
-      parks: [
-        { id: 1, name: '北京总部园区', gateCount: 8, vehicleCount: 856, dailyPass: 2456, status: '正常' },
-        { id: 2, name: '上海研发中心', gateCount: 6, vehicleCount: 732, dailyPass: 1987, status: '正常' },
-        { id: 3, name: '深圳产业园', gateCount: 10, vehicleCount: 982, dailyPass: 3120, status: '维护中' },
-        { id: 4, name: '广州科技园', gateCount: 5, vehicleCount: 432, dailyPass: 987, status: '正常' },
-        { id: 5, name: '杭州运营中心', gateCount: 7, vehicleCount: 563, dailyPass: 1345, status: '正常' },
-        { id: 6, name: '成都西南基地', gateCount: 6, vehicleCount: 456, dailyPass: 1023, status: '正常' }
-      ]
+      stats: [],
+      parks: [],
+      loading: false
     }
   },
+  mounted() {
+    this.initJieLinkSystems()
+    this.loadDashboardData()
+  },
   methods: {
-    onViewDetails(park) {
-      console.log('查看园区详情:', park.name)
+    /**
+     * 初始化捷顺科技道闸系统对接API
+     * 在应用启动时调用，确保所有组件都能使用API
+     */
+    async initJieLinkSystems() {
+      try {
+        await initJieLinkSystems()
+      } catch (error) {
+        this.$message.error('系统初始化失败，请检查配置')
+      }
     },
-    onManagePermission(park) {
-      console.log('管理园区权限:', park.name)
-      this.$emit('manage-permission', park)
+    /**
+     * 加载仪表盘数据
+     */
+    async loadDashboardData() {
+      this.loading = true
+      try {
+        // 先获取园区数据
+        const parksData = await parkDataService.getParkDisplayData()
+
+        console.log('获取到的园区数据:', parksData)
+        
+        // 基于园区数据计算统计信息
+        const statsData = await parkDataService.getDashboardStats(parksData)
+        
+        this.stats = statsData
+        this.parks = parksData
+      } catch (error) {
+        console.error('加载仪表盘数据失败:', error)
+        this.$message.error('数据加载失败，请检查网络连接')
+      } finally {
+        this.loading = false
+      }
+    },
+    
+    /**
+     * 处理园区数据更新
+     * @param {Object} updatedPark - 更新后的园区数据
+     */
+    onParkDataUpdate(updatedPark) {
+      console.log('收到园区数据更新:', updatedPark.id)
+      
+      // 找到对应的园区并更新数据
+      const index = this.parks.findIndex(park => park.id === updatedPark.id)
+      if (index !== -1) {
+        // 使用Vue.set或展开运算符确保响应式更新
+        this.parks = [
+          ...this.parks.slice(0, index),
+          updatedPark,
+          ...this.parks.slice(index + 1)
+        ]
+        
+        // 同时更新统计数据
+        this.stats = parkDataService.getDashboardStats(this.parks)
+        
+        console.log(`园区 ${updatedPark.id} 数据已更新`)
+      }
     }
   }
-}
-</script>
+}</script>
 
 <style scoped>
+.dashboard-view {
+  padding: 20px;
+}
+
+.dashboard-header {
+  margin-bottom: 20px;
+}
+
+.dashboard-toolbar {
+  margin: 20px 0;
+}
+
 .stats-container {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));

@@ -6,8 +6,8 @@
     </div>
     <div class="card-content">
       <div class="info-item">
-        <div class="info-label">所在园区</div>
-        <div class="info-value">{{ gate.park }}</div>
+        <div class="info-label">所在区域</div>
+        <div class="info-value">{{ gate.area }}</div>
       </div>
       <div class="info-item">
         <div class="info-label">授权车辆</div>

@@ -3,8 +3,8 @@
     <div class="login-card">
       <div class="login-header">
         <i class="el-icon-s-promotion logo-icon"></i>
-        <h2 class="login-title">厦门航空园区车辆道闸管理系统</h2>
-        <p class="login-subtitle">统一管理平台</p>
+        <h2 class="login-title">厦门航空园区车辆道闸统一管理平台</h2>
+        <!-- <p class="login-subtitle">统一管理平台</p> -->
       </div>
       
       <el-form class="login-form" :model="loginForm" :rules="loginRules" ref="loginForm">
@@ -41,7 +41,11 @@
 
 <script>
 import http from '@/utils/http'
-// 登录逻辑实现
+
+/**
+ * 登录页面组件
+ * 仅包含登录功能
+ */
 export default {
   name: 'Login',
   data() {
@@ -57,40 +61,34 @@ export default {
     }
   },
   methods: {
-    handleLogin() {
-      this.$refs.loginForm.validate(async valid => {
-        if (valid) {
-          try {
-            http.post('/login', { username: 'admin', password: '123456' })
-            .then(data => console.log(data))
-            .catch(error => console.error(error))
-            // 模拟登录API调用
-            // const response = {
-            //   data: {
-            //     token: 'mock-token-' + Date.now(),
-            //     user: {
-            //       name: this.loginForm.username,
-            //       role: 'admin'
-            //     }
-            //   }
-            // }      
-            // // 保存token到localStorage
-            // localStorage.setItem('token', response.data.token)
-            
-            // // 提交用户信息到store
-            // await this.$store.dispatch('login', response.data.user)
-            
-            // // 设置store中的token
-            // this.$store.commit('SET_TOKEN', response.data.token)
-            
-            // // 登录成功后跳转到首页
-            // this.$router.push('/')
-          } catch (error) {
-            console.error('登录失败:', error)
-            this.$message.error('登录失败，请重试')
-          }
-        }
-      })
+    /**
+     * 处理用户登录
+     */
+    async handleLogin() {
+      try {
+        const valid = await this.$refs.loginForm.validate()
+        if (!valid) return
+        
+        // 发送登录请求
+        const response = await http.post('/auth/login', { 
+          username: this.loginForm.username, 
+          password: this.loginForm.password 
+        })
+        
+        
+        // 通过store action处理登录逻辑（传递完整的响应数据）
+        await this.$store.dispatch('login', response.data)
+        
+        // 登录成功后跳转到首页 - 使用replace避免导航守卫冲突
+        this.$router.replace('/')
+        
+      } catch (error) {
+        console.error('登录失败 - 完整错误对象:', error)
+        console.error('登录失败 - 状态码:', error.code)
+        console.error('登录失败 - 错误信息:', error.message)
+        console.error('登录失败 - 响应数据:', error.response?.data)
+        this.$message.error('登录失败，请重试')
+      }
     }
   }
 }

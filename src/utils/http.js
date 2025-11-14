@@ -4,35 +4,30 @@ import store from '@/store';
 
 // 配置常量（应该从环境变量中获取）
 const SECRET_KEY = process.env.VUE_APP_SECRET_KEY || 'default-secret-key';
-axios.defaults.baseURL = process.env.VUE_APP_API_BASE_URL || '/api';
-axios.defaults.timeout = 10000; // 10秒超时
+
+/**
+ * 创建独立的axios实例，避免修改全局配置
+ */
+const httpInstance = axios.create({
+  baseURL: '/api', // 使用实例配置，不修改全局
+  timeout: 10000 // 10秒超时
+});
 
 // 请求拦截器 - 添加认证信息和签名
-axios.interceptors.request.use(config => {
-  const accessToken = store.state.accessToken;
+httpInstance.interceptors.request.use(config => {
+  // 优先从localStorage获取token，避免页面刷新后token丢失
+  let token = localStorage.getItem('token') || store.state.token;
   
-  if (accessToken) {
-    const { sign, timestamp, nonce } = generateSM3Sign(accessToken, SECRET_KEY);
-    
+  config.headers['Content-Type'] = 'application/json';
+
+  if (token) {
     // 设置请求头
-    config.headers['Content-Type'] = 'application/json';
-    config.headers['Authorization'] = `Bearer ${accessToken}`;
-    config.headers['timestamp'] = timestamp;
-    config.headers['nonce'] = nonce;
-    config.headers['sign'] = sign;
+    config.headers['Authorization'] = `Bearer ${token}`;
     
     // 设置URL参数（避免重复设置，移除params中的认证信息）
     config.params = {
       ...config.params,
-      timestamp: timestamp,
-      nonce: nonce,
-      sign: sign
     };
-  }
-
-  // 序列化请求数据
-  if (config.data && typeof config.data === 'object') {
-    config.data = JSON.stringify(config.data);
   }
 
   return config;
@@ -41,7 +36,7 @@ axios.interceptors.request.use(config => {
 });
 
 // 响应拦截器 - 统一处理响应和错误
-axios.interceptors.response.use(
+httpInstance.interceptors.response.use(
   response => {
     // 直接返回响应数据
     return response.data;
@@ -58,7 +53,7 @@ axios.interceptors.response.use(
       localStorage.removeItem('token');
       store.commit('SET_USER', { name: '', role: '', token: '' });
       store.commit('SET_TOKEN', '');
-      window.location.href = '/login';
+      // window.location.href = '/login';
     }
     
     return Promise.reject({
@@ -93,7 +88,7 @@ function request(method, url, data = null, params = null, options = {}) {
     config.params = params;
   }
 
-  return axios(config);
+  return httpInstance(config); // 使用独立的httpInstance，而不是全局axios
 }
 
 // 具体的HTTP方法封装

@@ -8,36 +8,36 @@
     </div> -->
     <div 
       class="nav-item" 
-      :class="{'active': activeView === 'dashboard'}"
-      @click="$emit('change-view', 'dashboard')"
+      :class="{'active': activeView === 'Dashboard'}"
+      @click="$emit('change-view', 'Dashboard')"
     >
       <i class="el-icon-data-line icon"></i>
       <span>首页总览</span>
     </div>
     <div 
       class="nav-item" 
-      :class="{'active': activeView === 'permission'}"
-      @click="$emit('change-view', 'permission')"
+      :class="{'active': activeView === 'Permission'}"
+      @click="$emit('change-view', 'Permission')"
     >
       <i class="el-icon-lock icon"></i>
       <span>权限管理</span>
     </div>
-    <div 
+    <!-- <div 
       class="nav-item" 
       :class="{'active': activeView === 'organization'}"
       @click="$emit('change-view', 'organization')"
     >
       <i class="el-icon-s-custom icon"></i>
       <span>人员组织</span>
-    </div>
-    <div 
+    </div> -->
+    <!-- <div 
       class="nav-item" 
       :class="{'active': activeView === 'setting'}"
       @click="$emit('change-view', 'setting')"
     >
       <i class="el-icon-setting icon"></i>
       <span>系统设置</span>
-    </div>
+    </div> -->
   </div>
 </template>
 

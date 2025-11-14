@@ -17,47 +17,74 @@ module.exports = defineConfig({
      * 将所有以/api开头的请求转发到后端服务器
      */
     proxy: {
-      '/api': {
-        target: 'http://localhost:3000', // 后端服务器地址
-        changeOrigin: true, // 修改请求头中的Origin为目标URL
-        secure: false,     // 如果是https接口，需要配置为true
-        logLevel: 'debug', // 显示代理日志，方便调试
-        
-        /**
-         * 路径重写配置
-         * 可以根据需要重写API路径
-         */
+      /**
+       * 园区API代理配置 - 开发环境使用
+       * 解决前端直接调用园区API的跨域问题
+       * 注意：园区代理规则必须放在通用API代理之前，确保优先匹配
+       */
+      // 园区A代理 - 使用通配符匹配所有子路径
+      '^/api-park/park-1': {
+        target: 'http://11.24.47.32:9071',
+        changeOrigin: true,
+        secure: false, // 忽略HTTPS证书验证
         pathRewrite: {
-          '^/api': '/' // 保持路径不变，或者可以根据后端路由进行调整
+          '^/api-park/park-1': '' // 移除前缀，直接转发到根路径
         },
-        
-        /**
-         * 请求头配置
-         * 可以设置一些自定义请求头
-         */
-        headers: {
-          // 可以在这里添加自定义请求头
+        logLevel: 'debug', // 调试时开启
+        onProxyReq: (proxyReq, req, res) => {
+          console.log('园区A代理请求:', req.url, '→', proxyReq.path)
         },
-        
-        /**
-         * 绕过代理检查
-         * 对于某些特定路径不进行代理
-         */
-        bypass: function(req, res, proxyOptions) {
-          // 如果需要绕过某些请求，可以在这里处理
-          // 例如：if (req.url.indexOf('/public') === 0) return req.url;
+        onProxyRes: (proxyRes, req, res) => {
+          console.log('园区A代理响应:', req.url, '状态:', proxyRes.statusCode)
         }
       },
       
-      /**
-       * 可以配置多个代理规则
-       * 例如为不同的API路径配置不同的后端服务
-       */
-      // '/auth': {
-      //   target: 'http://localhost:3001',
-      //   changeOrigin: true,
-      //   secure: false
-      // }
+      // 园区B代理 - 使用通配符匹配所有子路径
+      '^/api-park/park-2': {
+        target: 'http://localhost:8091',
+        changeOrigin: true,
+        pathRewrite: {
+          '^/api-park/park-2': '' // 移除前缀，直接转发到根路径
+        },
+        onProxyReq: (proxyReq, req, res) => {
+          console.log('园区B代理请求:', req.url, '→', proxyReq.path)
+        },
+        onProxyRes: (proxyRes, req, res) => {
+          console.log('园区B代理响应:', req.url, '状态:', proxyRes.statusCode)
+        }
+      },
+      
+      // 园区C代理 - 使用通配符匹配所有子路径
+      '^/api-park/park-3': {
+        target: 'http://localhost:8091',
+        changeOrigin: true,
+        pathRewrite: {
+          '^/api-park/park-3': '' // 移除前缀，直接转发到根路径
+        },
+        onProxyReq: (proxyReq, req, res) => {
+          console.log('园区C代理请求:', req.url, '→', proxyReq.path)
+        },
+        onProxyRes: (proxyRes, req, res) => {
+          console.log('园区C代理响应:', req.url, '状态:', proxyRes.statusCode)
+        }
+      },
+      
+      // 原有后端API代理（放在园区代理之后）
+      '/api': {
+        target: 'http://localhost:3000',
+        changeOrigin: true,
+        secure: false,
+        pathRewrite: {
+          '^/api': '/api'
+        },
+        logLevel: 'debug', // 添加调试日志
+        onProxyReq: (proxyReq, req, res) => {
+          console.log('后端API代理请求:', req.url, '→', proxyReq.path)
+        },
+        onProxyRes: (proxyRes, req, res) => {
+          console.log('后端API代理响应:', req.url, '状态:', proxyRes.statusCode)
+        }
+      }
     },
     
     /**
@@ -71,15 +98,9 @@ module.exports = defineConfig({
     host: '0.0.0.0',
     
     /**
-     * HTTPS配置（如果需要）
-     */
-    // https: true,
-    
-    /**
      * 客户端日志级别
      */
     client: {
-      logging: 'info',
       overlay: {
         errors: true,
         warnings: false

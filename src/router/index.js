@@ -50,27 +50,25 @@ const router = new VueRouter({
 
 // 辅助函数：验证token是否有效
 function isValidToken(token) {
+  /**
+   * 验证token是否有效
+   * 对于真实JWT token，只做基础格式检查
+   * 实际项目中应该在后端验证token有效性
+   */
   if (!token) return false
   
-  try {
-    // 解析token中的时间戳（假设token格式为：mock-token-时间戳）
-    const timestamp = parseInt(token.split('-').pop())
-    if (isNaN(timestamp)) return false
-    
-    // 检查token是否在有效期内（设置为2小时）
-    const currentTime = Date.now()
-    const tokenAge = currentTime - timestamp
-    const twoHoursInMs = 2 * 60 * 60 * 1000
-    
-    return tokenAge < twoHoursInMs
-  } catch (error) {
-    console.error('Token验证失败:', error)
-    return false
-  }
+  // 简单检查token格式（JWT token通常包含两个点分隔的三部分）
+  const parts = token.split('.')
+  return parts.length === 3
 }
 
 // 辅助函数：清除过期的token
 function clearExpiredToken() {
+  /**
+   * 清除过期token
+   * 对于真实JWT token，过期验证应该在后端进行
+   * 这里只清除明显无效的token
+   */
   const token = localStorage.getItem('token')
   if (token && !isValidToken(token)) {
     localStorage.removeItem('token')

@@ -35,20 +35,36 @@ export default {
       currentTitle: '首页总览'
     }
   },
+  /**
+   * 在组件创建时初始化捷顺科技道闸系统
+   * 使用created生命周期确保尽早初始化
+   */
+  created() {
+    // 页面加载时根据当前路由设置activeView
+    if (this.$route.name) {
+      this.activeView = this.$route.name
+      this.updateTitle()
+    }
+  },
   watch: {
     // 监听路由变化，更新activeView和标题
     '$route'(to) {
       if (to.name) {
-        this.activeView = to.name.toLowerCase()
+        this.activeView = to.name
         this.updateTitle()
       }
     }
   },
   methods: {
     changeView(view) {
+      // 检查当前路由是否已经是目标路由，避免重复导航
+      if (this.$route.name === view) {
+        return
+      }
       // 通过编程式导航切换路由
-      this.$router.push({ name: view.charAt(0).toUpperCase() + view.slice(1) })
+      this.$router.push({ name: view })
     },
+    
     updateTitle() {
       const titles = {
         dashboard: '首页总览',

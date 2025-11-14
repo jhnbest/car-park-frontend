@@ -7,30 +7,67 @@
     <div class="card-content">
       <div class="park-info">
         <div class="park-info-label">道闸数量</div>
-        <div class="park-info-value">{{ park.gateCount }}个</div>
+        <div class="park-info-value">
+          <span v-if="park.gateCount >= 0">{{ park.gateCount }}个</span>
+          <span v-else class="loading-text">
+            <i class="el-icon-loading"></i>
+            正在获取中...
+          </span>
+        </div>
       </div>
       <div class="park-info">
         <div class="park-info-label">接入车辆</div>
-        <div class="park-info-value">{{ park.vehicleCount }}辆</div>
+        <div class="park-info-value">
+          <span v-if="park.vehicleCount >= 0">{{ park.vehicleCount }}辆</span>
+          <span v-else class="loading-text">
+            <i class="el-icon-loading"></i>
+            正在获取中...
+          </span>
+        </div>
+      </div>
+      <div class="vehicle-note">
+        <span class="note-text">仅统计一人一车的情况</span>
       </div>
       <div class="park-info">
         <div class="park-info-label">最近24小时通行</div>
-        <div class="park-info-value">{{ park.dailyPass }}次</div>
+        <div class="park-info-value">
+          <span v-if="park.dailyPass >= 0">{{ park.dailyPass }}次</span>
+          <span v-else class="loading-text">
+            <i class="el-icon-loading"></i>
+            正在获取中...
+          </span>
+        </div>
       </div>
-      <el-divider></el-divider>
-      <el-button type="primary" plain size="small" @click="$emit('view-details', park)">查看详情</el-button>
-      <el-button type="text" size="small" @click="$emit('manage-permission', park)">管理权限</el-button>
+
     </div>
   </div>
 </template>
 
 <script>
+import { parkDataService } from '@/services/park-data-service'
+
 export default {
   name: 'ParkCard',
   props: {
     park: {
       type: Object,
       required: true
+    }
+  },
+  mounted() {
+    // 注册数据更新回调
+    this.dataUpdateCallback = (updatedData) => {
+      console.log(`收到园区 ${this.park.id} 数据更新通知`, updatedData)
+      // 直接更新本地数据，触发组件重新渲染
+      this.$emit('update:park', updatedData)
+    }
+    
+    parkDataService.onParkDataUpdate(this.park.id, this.dataUpdateCallback)
+  },
+  beforeDestroy() {
+    // 组件销毁时取消注册回调
+    if (this.dataUpdateCallback) {
+      parkDataService.offParkDataUpdate(this.park.id, this.dataUpdateCallback)
     }
   }
 }
@@ -68,5 +105,39 @@ export default {
 .park-info-value {
   font-weight: bold;
   font-size: 16px;
+}
+
+.loading-text {
+  color: var(--primary-color);
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.loading-text .el-icon-loading {
+  animation: rotating 2s linear infinite;
+}
+
+.vehicle-note {
+  margin-top: -8px;
+  margin-bottom: 10px;
+  text-align: right;
+}
+
+.note-text {
+  font-size: 12px;
+  color: #909399;
+  font-style: italic;
+  opacity: 0.8;
+}
+
+@keyframes rotating {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
 }
 </style>
