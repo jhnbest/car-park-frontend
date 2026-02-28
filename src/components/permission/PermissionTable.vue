@@ -1,6 +1,6 @@
 <template>
   <div class="permission-table">
-    <el-table :data="data" style="width: 100%">
+    <el-table :data="data" style="width: 100%" v-loading="loading" element-loading-text="加载中..." element-loading-spinner="el-icon-loading" element-loading-background="rgba(0, 0, 0, 0.8)">
       <el-table-column v-if="type === 'user'" prop="id" label="工号" align="center"></el-table-column>
       <el-table-column prop="name" :label="type === 'user' ? '姓名' : '部门名称'" align="center"></el-table-column>
       <el-table-column v-if="type === 'user'" prop="department" label="部门" align="center"></el-table-column>
@@ -22,9 +22,10 @@
         </template>
       </el-table-column> -->
       
-      <el-table-column label="操作" width="180" align="center">
+      <el-table-column label="操作" width="240" align="center">
         <template slot-scope="scope">
-          <el-button size="mini" @click="$emit('edit', scope.row)">{{ type === 'user' ? '编辑' : '管理权限' }}</el-button>
+          <el-button size="mini" @click="$emit('edit', scope.row)">{{ type === 'user' ? '编辑权限' : '管理权限' }}</el-button>
+          <el-button v-if="type === 'user'" size="mini" type="danger" @click="$emit('cancel-permission', scope.row)">注销权限</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -43,6 +44,10 @@ export default {
     data: {
       type: Array,
       required: true
+    },
+    loading: {
+      type: Boolean,
+      default: false
     }
   }
 }

@@ -200,10 +200,26 @@ class ParkDataService {
         // 启动场内记录获取的异步任务（不等待结果）
         parkingRecordsPromise = (async () => {
           try {
-            const endTime = moment(new Date()).format('YYYY-MM-DD HH:mm:ss')
-            const startTime = moment(new Date(Date.now() - 24 * 60 * 60 * 1000)).format('YYYY-MM-DD HH:mm:ss')
+            // 获取当前日期的零点和二十四点时间
+            const now = new Date()
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+            const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000)
             
-            console.log(`获取最近24小时通行记录，时间范围：${startTime} 至 ${endTime}`)
+            // 格式化时间为YYYY-MM-DD HH:mm:ss格式
+            const formatTime = (date) => {
+              const year = date.getFullYear()
+              const month = String(date.getMonth() + 1).padStart(2, '0')
+              const day = String(date.getDate()).padStart(2, '0')
+              const hours = String(date.getHours()).padStart(2, '0')
+              const minutes = String(date.getMinutes()).padStart(2, '0')
+              const seconds = String(date.getSeconds()).padStart(2, '0')
+              return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`
+            }
+            
+            const startTime = formatTime(today) // 当天零点
+            const endTime = formatTime(tomorrow) // 当天二十四点（即第二天零点）
+            
+            console.log(`获取当天通行记录，时间范围：${startTime} 至 ${endTime}`)
             
             const result = await jieLinkSystemManager.getInParkingRecords(parkId, startTime, endTime)
             return { data: result.data, success: true }

@@ -10,7 +10,7 @@ const SECRET_KEY = process.env.VUE_APP_SECRET_KEY || 'default-secret-key';
  */
 const httpInstance = axios.create({
   baseURL: '/api', // 使用实例配置，不修改全局
-  timeout: 10000 // 10秒超时
+  timeout: 3000000 // 3000秒超时
 });
 
 // 请求拦截器 - 添加认证信息和签名
@@ -53,7 +53,7 @@ httpInstance.interceptors.response.use(
       localStorage.removeItem('token');
       store.commit('SET_USER', { name: '', role: '', token: '' });
       store.commit('SET_TOKEN', '');
-      // window.location.href = '/login';
+      window.location.href = '/login';
     }
     
     return Promise.reject({

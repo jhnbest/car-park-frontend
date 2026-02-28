@@ -16,7 +16,7 @@
         </div>
       </div>
       <div class="park-info">
-        <div class="park-info-label">接入车辆</div>
+        <div class="park-info-label">授权车辆</div>
         <div class="park-info-value">
           <span v-if="park.vehicleCount >= 0">{{ park.vehicleCount }}辆</span>
           <span v-else class="loading-text">
@@ -29,9 +29,9 @@
         <span class="note-text">仅统计一人一车的情况</span>
       </div>
       <div class="park-info">
-        <div class="park-info-label">最近24小时通行</div>
+        <div class="park-info-label">当前场内车辆</div>
         <div class="park-info-value">
-          <span v-if="park.dailyPass >= 0">{{ park.dailyPass }}次</span>
+          <span v-if="park.dailyPass >= 0">{{ park.dailyPass }}辆</span>
           <span v-else class="loading-text">
             <i class="el-icon-loading"></i>
             正在获取中...

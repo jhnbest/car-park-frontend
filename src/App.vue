@@ -70,7 +70,8 @@ export default {
         dashboard: '首页总览',
         permission: '权限管理',
         organization: '人员组织',
-        setting: '系统设置'
+        setting: '系统设置',
+        scheduler: '定时任务'
       }
       this.currentTitle = titles[this.activeView] || '首页总览'
     }

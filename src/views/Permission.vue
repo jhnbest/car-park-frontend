@@ -20,7 +20,64 @@
           <h4>用户信息</h4>
           <p><strong>姓名：</strong>{{ currentEditUser.name }}</p>
           <p><strong>部门：</strong>{{ currentEditUser.department }}</p>
-          <div class="plate-color-section">
+          
+          <!-- 人员信息表单（当人员在园区系统中不存在时显示） -->
+          <div v-if="showPersonInfoForm" class="person-info-section">
+            <h4>人员信息补充</h4>
+            <div class="person-info-form">
+              <el-form :model="personInfoForm" :rules="personInfoRules" ref="personInfoForm" label-width="100px">
+                <el-form-item label="手机号码" prop="mobile" required>
+                  <el-input v-model="personInfoForm.mobile" placeholder="请输入手机号码" maxlength="16"></el-input>
+                </el-form-item>
+              </el-form>
+            </div>
+          </div>
+          
+          <!-- 车牌信息表单（当人员存在但没有车牌凭证时显示） -->
+          <div v-if="showVehicleForm" class="vehicle-info-section">
+            <h4>车牌信息补充</h4>
+            <div class="vehicle-form-section">
+              <button class="add-vehicle-btn" @click="addVehicleForm">添加车牌</button>
+              <div v-for="(vehicle, index) in vehicleFormList" :key="index" class="vehicle-form-item">
+                <div class="vehicle-form-item-header">
+                  <span class="vehicle-form-item-title">车牌 {{ index + 1 }}</span>
+                  <div class="vehicle-form-item-actions">
+                    <el-button v-if="vehicleFormList.length > 1" type="danger" size="mini" @click="removeVehicleForm(index)" plain>
+                      <i class="el-icon-delete"></i> 删除
+                    </el-button>
+                  </div>
+                </div>
+                <div class="vehicle-form-fields">
+                  <div class="form-field-group">
+                    <el-form :model="vehicle" :rules="vehicleRules" ref="vehicleForms" label-width="80px">
+                      <el-form-item label="车牌号码" prop="plateNumber" required>
+                        <el-input v-model="vehicle.plateNumber" placeholder="请输入车牌号码"></el-input>
+                      </el-form-item>
+                    </el-form>
+                  </div>
+                  <div class="form-field-group">
+                    <div class="plate-color-section">
+                      <div class="color-prompt">请选择车牌颜色</div>
+                      <div class="color-options">
+                        <div 
+                          v-for="color in plateColorOptions" 
+                          :key="color.value" 
+                          class="color-option"
+                          :class="{ 'color-option-selected': vehicle.plateColor === color.value }"
+                          @click="vehicle.plateColor = color.value"
+                        >
+                          <span class="color-label" :data-color="color.value">{{ color.label }}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          
+          <!-- 车牌颜色选择（仅在园区系统有人员且有车牌时显示） -->
+          <div v-if="!showPersonInfoForm && !showVehicleForm && userPlateList.length > 0" class="plate-color-section">
             <h5>车牌颜色选择</h5>
             <div v-for="(plate, index) in userPlateList" :key="index" class="plate-color-item">
               <div class="plate-info">
@@ -112,6 +169,76 @@
       </span>
     </el-dialog>
     
+    <!-- 注销权限对话框 -->
+    <el-dialog
+      title="注销权限"
+      :visible.sync="cancelPermissionDialogVisible"
+      width="50%"
+      top="20vh"
+      @close="handleCancelDialogClose"
+      custom-class="cancel-permission-dialog-custom"
+      class="cancel-permission-dialog-wrapper"
+    >
+      <div class="cancel-permission-dialog">
+        <div class="user-info-card">
+          <div class="user-info-header">
+            <h4 class="section-title">用户信息</h4>
+            <div class="user-avatar">
+              <i class="el-icon-user"></i>
+            </div>
+          </div>
+          <div class="user-info-content">
+            <div class="user-info-item">
+              <span class="info-label">姓名：</span>
+              <span class="info-value">{{ currentCancelUser.name }}</span>
+            </div>
+            <div class="user-info-item">
+              <span class="info-label">工号：</span>
+              <span class="info-value">{{ currentCancelUser.id }}</span>
+            </div>
+            <div class="user-info-item">
+              <span class="info-label">部门：</span>
+              <span class="info-value">{{ currentCancelUser.department }}</span>
+            </div>
+          </div>
+        </div>
+        
+        <div class="park-selection-section">
+          <h4 class="section-title">选择要注销权限的园区</h4>
+          <div class="park-list-container">
+            <el-checkbox-group v-model="selectedCancelParks">
+              <el-checkbox 
+                v-for="(config, parkId) in jieLinkSystemConfigs" 
+                :key="parkId"
+                :label="parkId"
+                :disabled="!isParkAuthorized(parkId)"
+                class="park-checkbox-item"
+              >
+                <div class="park-checkbox-content">
+                  <div class="park-name">
+                    {{ config.parkName || parkId }}
+                    <span v-if="!isParkAuthorized(parkId)" class="no-permission-tag">无权限</span>
+                  </div>
+                </div>
+              </el-checkbox>
+            </el-checkbox-group>
+          </div>
+        </div>
+      </div>
+      
+      <span slot="footer" class="dialog-footer">
+        <el-button size="large" @click="cancelPermissionDialogVisible = false">取消</el-button>
+        <el-button 
+          size="large" 
+          type="danger" 
+          @click="confirmCancelPermission"
+          :loading="cancelLoading"
+        >
+          <i class="el-icon-delete"></i> 确认注销
+        </el-button>
+      </span>
+    </el-dialog>
+    
     <el-tabs class="permission-tabs" v-model="activeTab">
       <!-- <el-tab-pane label="按道闸管理" name="gate">
         <div class="card-grid">
@@ -128,7 +255,9 @@
           <PermissionTable 
             type="user"
             :data="filteredUserPermissions"
+            :loading="loading"
             @edit="handleEditUserPermission"
+            @cancel-permission="handleCancelPermission"
           />
         </div>
       </el-tab-pane>
@@ -169,7 +298,7 @@ export default {
     return {
       activeTab: 'user',
       searchQuery: '',
-      searchType: 'person', // 搜索类型：person-人员，vehicle-车牌号
+      searchType: 'person-by-name', // 搜索类型：person-by-name-按姓名，person-by-mfid-按工号，vehicle-车牌号
       // 从配置文件获取园区信息，并生成道闸数据
       gates: this.generateGatesFromConfig(),
       // 用户权限数据相关
@@ -180,6 +309,11 @@ export default {
       currentEditUser: {},
       selectedGates: [],
       selectedPackages: [],
+      // 注销权限相关状态
+      cancelPermissionDialogVisible: false,
+      currentCancelUser: {},
+      selectedCancelParks: [],
+      cancelLoading: false,
       // 车牌颜色选择相关状态
       userPlateList: [], // 用户车牌列表，每个车牌包含号码和颜色
       plateColorOptions: [
@@ -190,10 +324,47 @@ export default {
         { value: 'WHITE', label: '白' },
         { value: 'UNKNOW', label: '其他' }
       ],
+      // 人员信息表单相关状态
+      showPersonInfoForm: false, // 是否显示人员信息表单
+      showVehicleForm: false, // 是否显示车牌信息表单
+      personInfoForm: {
+        mobile: '',
+        personNo: '',
+        personGender: 0,
+        certificateType: '',
+        identityNo: '',
+        email: '',
+        remark: ''
+      },
+      vehicleFormList: [
+        {
+          plateNumber: '',
+          plateColor: 'BLUE'
+        }
+      ],
+      // 表单验证规则
+      personInfoRules: {
+        mobile: [
+          { required: true, message: '请输入手机号码', trigger: 'blur' },
+          { pattern: /^1[3-9]\d{9}$/, message: '请输入正确的手机号码', trigger: 'blur' }
+        ]
+      },
+      vehicleRules: {
+        plateNumber: [
+          { required: true, message: '请输入车牌号码', trigger: 'blur' }
+        ]
+      },
 
     }
   },
   computed: {
+    /**
+     * 获取所有园区配置（用于模板中访问）
+     */
+    jieLinkSystemConfigs() {
+      return jieLinkSystemConfigs
+    },
+    
     /**
      * 过滤后的用户权限数据（根据搜索查询）
      */
@@ -241,6 +412,26 @@ export default {
      */
     editDialogTitle() {
       return this.currentEditUser.name ? `编辑 ${this.currentEditUser.name} 的权限` : '编辑权限'
+    },
+    
+    /**
+     * 检查当前选择的园区中人员是否存在
+     */
+    currentParkPersonStatus() {
+      const selectedPark = this.getSelectedPark()
+      if (!selectedPark || !this.currentEditUser.parkDetails) {
+        return { exists: false, hasVehicles: false }
+      }
+      
+      const parkResult = this.currentEditUser.parkDetails[selectedPark.parkId]
+      if (!parkResult) {
+        return { exists: false, hasVehicles: false }
+      }
+      
+      return {
+        exists: parkResult.hasAuthorization,
+        hasVehicles: parkResult.vehicles && parkResult.vehicles.length > 0
+      }
     }
   },
   async mounted() {
@@ -274,7 +465,200 @@ export default {
       // 初始化用户车牌列表
       this.userPlateList = this.parseUserPlateNumbers(user)
       
+      // 重置表单数据
+      this.resetPersonInfoForm()
+      this.resetVehicleForm()
+      
+      // 根据人员状态决定是否显示表单
+      this.checkAndShowForms()
+      
       this.editDialogVisible = true
+    },
+    
+    /**
+     * 处理注销权限按钮点击事件
+     */
+    handleCancelPermission(user) {
+      this.currentCancelUser = { ...user }
+      this.selectedCancelParks = []
+      this.cancelPermissionDialogVisible = true
+    },
+    
+    /**
+     * 处理注销权限对话框关闭事件
+     */
+    handleCancelDialogClose() {
+      this.selectedCancelParks = []
+      this.currentCancelUser = {}
+    },
+    
+    /**
+     * 判断指定园区是否有授权
+     * @param {string} parkId - 园区ID
+     * @returns {boolean} - 是否有授权
+     */
+    isParkAuthorized(parkId) {
+      const user = this.currentCancelUser
+      
+      // 情况1：通过authorizedParksDetail检查权限
+      if (user.authorizedParksDetail && Array.isArray(user.authorizedParksDetail)) {
+        const park = user.authorizedParksDetail.find(p => p.parkId === parkId)
+        return park ? park.hasPermission : false
+      }
+      
+      // 情况2：通过parkDetails检查权限
+      if (user.parkDetails && typeof user.parkDetails === 'object') {
+        const parkDetail = user.parkDetails[parkId]
+        return parkDetail ? parkDetail.hasAuthorization : false
+      }
+      
+      // 情况3：通过parkPersonIds检查权限（如果有personId则表示有授权）
+      if (user.parkPersonIds && typeof user.parkPersonIds === 'object') {
+        return !!user.parkPersonIds[parkId]
+      }
+      
+      // 默认情况：无权限
+      return false
+    },
+    
+    /**
+     * 确认注销权限
+     */
+    async confirmCancelPermission() {
+      if (this.selectedCancelParks.length === 0) {
+        this.$message.warning('请选择要注销权限的园区')
+        return
+      }
+      
+      // 二次确认
+      this.$confirm('确定要注销所选园区的权限吗？此操作不可撤销。', '警告', {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }).then(async () => {
+        this.cancelLoading = true
+        
+        try {
+          // 遍历所有选中的园区，分别发送注销请求
+          const results = []
+          
+          for (const parkId of this.selectedCancelParks) {
+            try {
+              // 获取该用户在当前园区的personId
+              const personId = this.currentCancelUser.parkPersonIds?.[parkId] || this.currentCancelUser.personId
+              
+              if (!personId) {
+                throw new Error(`用户在园区 ${parkId} 中没有对应的personId`)
+              }
+              
+              // 调用删除人事资料接口
+              await jieLinkSystemManager.deletePerson(parkId, personId)
+              
+              results.push({
+                parkId,
+                success: true,
+                message: '注销成功'
+              })
+            } catch (error) {
+              console.error(`园区 ${parkId} 注销权限失败:`, error)
+              results.push({
+                parkId,
+                success: false,
+                message: error.message
+              })
+            }
+          }
+          
+          // 统计结果
+          const successCount = results.filter(r => r.success).length
+          const failCount = results.filter(r => !r.success).length
+          
+          // 显示结果反馈
+          if (failCount === 0) {
+            this.$message.success(`成功注销 ${successCount} 个园区的权限`)
+          } else {
+            this.$message.warning(`成功注销 ${successCount} 个园区的权限，${failCount} 个园区注销失败`)
+          }
+          
+          // 关闭对话框
+          this.cancelPermissionDialogVisible = false
+          
+          // 刷新当前搜索结果
+          if (this.searchQuery.trim()) {
+            await this.loadUserPermissions()
+          }
+          
+        } catch (error) {
+          console.error('注销权限失败:', error)
+          this.$message.error('注销权限失败，请重试')
+        } finally {
+          this.cancelLoading = false
+        }
+      }).catch(() => {
+        // 用户取消操作
+        this.$message.info('已取消注销操作')
+      })
+    },
+    
+    /**
+     * 检查人员状态并显示相应表单
+     */
+    checkAndShowForms() {
+      // 检查当前选择的园区中人员状态
+      const selectedPark = this.getSelectedPark()
+      
+      // 如果没有选择园区，尝试获取第一个园区信息
+      if (!selectedPark) {
+        // 获取所有园区信息
+        const allParks = Object.keys(jieLinkSystemConfigs).map(parkId => ({
+          id: parkId,
+          parkId: parkId,
+          name: jieLinkSystemConfigs[parkId]?.parkName || parkId,
+          config: jieLinkSystemConfigs[parkId]
+        }))
+        
+        if (allParks.length > 0) {
+          // 使用第一个园区作为默认选择
+          const firstPark = allParks[0]
+          
+          // 检查该园区中的人员状态
+          if (this.currentEditUser.parkDetails && this.currentEditUser.parkDetails[firstPark.parkId]) {
+            const parkResult = this.currentEditUser.parkDetails[firstPark.parkId]
+            
+            // 如果人员在园区系统中不存在，显示人员信息表单和车牌信息表单
+            if (!parkResult.hasAuthorization) {
+              this.showPersonInfoForm = true
+              this.showVehicleForm = true
+            }
+            
+            // 如果人员存在但没有车牌凭证，显示车牌信息表单
+            if (parkResult.hasAuthorization && (!parkResult.vehicles || parkResult.vehicles.length === 0)) {
+              this.showVehicleForm = true
+            }
+          }
+        }
+        return
+      }
+      
+      if (!this.currentEditUser.parkDetails) {
+        return
+      }
+      
+      const parkResult = this.currentEditUser.parkDetails[selectedPark.parkId]
+      if (!parkResult) {
+        return
+      }
+      
+      // 如果人员在园区系统中不存在，显示人员信息表单和车牌信息表单
+      if (!parkResult.hasAuthorization) {
+        this.showPersonInfoForm = true
+        this.showVehicleForm = true
+      }
+      
+      // 如果人员存在但没有车牌凭证，显示车牌信息表单
+      if (parkResult.hasAuthorization && (!parkResult.vehicles || parkResult.vehicles.length === 0)) {
+        this.showVehicleForm = true
+      }
     },
     
     /**
@@ -314,7 +698,7 @@ export default {
      */
     handleSearchQueryChange(query, searchType) {
       this.searchQuery = query
-      this.searchType = searchType || 'person'
+      this.searchType = searchType || 'person-by-name'
       this.loadUserPermissions()
     },
     
@@ -391,7 +775,8 @@ export default {
             Object.entries(parkResults).forEach(([parkId, result]) => {
               const parkIndex = allParks.findIndex(park => park.parkId === parkId)
               if (parkIndex !== -1) {
-                if (result.hasAuthorization && result.vehicles.length > 0) {
+                console.log(`园区 ${parkId} 展示逻辑: hasAuthorization=${result.hasAuthorization}, vehicles.length=${result.vehicles.length}`)
+                if (result.hasAuthorization) {
                   hasAnyAuthorization = true
                   allParks[parkIndex].hasPermission = true
                   authorizedParks.push(result.parkName)
@@ -443,7 +828,7 @@ export default {
             allCredentials.push({
               id: personInfo.mfId,
               name: personInfo.name,
-              department: personInfo.unitName,
+              department: personInfo.department,
               vehicle: vehicleDisplayText, // 显示所有授权车辆，无则显示"无"
               parkName: authorizedParksText, // 显示所有园区及权限状态
               authorizedParks: authorizedParksText, // 兼容原有字段
@@ -463,7 +848,7 @@ export default {
             allCredentials.push({
               id: personInfo.mfId,
               name: personInfo.name,
-              department: personInfo.unitName,
+              department: personInfo.department,
               vehicle: '查询失败',
               parkName: '查询失败',
               authorizedParks: '查询失败',
@@ -504,7 +889,7 @@ export default {
           return
         }
 
-        console.log('人员数据（按姓名）:', personList)
+        console.log('步骤1（按姓名）、公司数据库返回的人员数据（按姓名）:', personList)
 
         // 为每个人员查询各园区的车牌凭证
         const allCredentials = []
@@ -513,6 +898,8 @@ export default {
           try {
             // 查询该人员在各园区的车牌凭证
             const parkResults = await this.queryVehicleCredentialsByPerson(personInfo)
+
+            console.log(`步骤3（按姓名）、查询 ${personInfo.name} 的各园区车牌凭证结果:`, parkResults)
             
             // 获取所有园区信息
             const allParks = Object.keys(jieLinkSystemConfigs).map(parkId => ({
@@ -583,7 +970,7 @@ export default {
             allCredentials.push({
               id: personInfo.mfId,
               name: personInfo.name,
-              department: personInfo.unitName,
+              department: personInfo.department,
               vehicle: vehicleDisplayText, // 显示所有授权车辆，无则显示"无"
               parkName: authorizedParksText, // 显示所有园区及权限状态
               authorizedParks: authorizedParksText, // 兼容原有字段
@@ -603,7 +990,7 @@ export default {
             allCredentials.push({
               id: personInfo.mfId,
               name: personInfo.name,
-              department: personInfo.unitName,
+              department: personInfo.department,
               vehicle: '查询失败',
               parkName: '查询失败',
               authorizedParks: '查询失败',
@@ -618,8 +1005,6 @@ export default {
         this.userPermissions = allCredentials
 
         console.log('组合后的数据（按姓名）:', this.userPermissions)
-        console.log('filteredUserPermissions（按姓名）:', this.filteredUserPermissions)
-        
       } catch (error) {
         console.error('搜索人员数据（按姓名）失败:', error)
         this.$message.error('搜索人员数据（按姓名）失败')
@@ -677,7 +1062,7 @@ export default {
               personInfo = {
                 mfId: firstCredential.personId,
                 name: firstCredential.personName,
-                unitName: '未知部门'
+                department: '未知部门'
               }
             }
             
@@ -722,7 +1107,7 @@ export default {
             resultData.push({
               id: personInfo.mfId,
               name: personInfo.name,
-              department: personInfo.unitName || '未知部门',
+              department: personInfo.department || '未知部门',
               vehicle: personData.credentials[0].credentialNo, // 显示车牌号
               authorizedGates: 0, // 需要从后端获取实际值
               status: '有效',
@@ -1117,31 +1502,55 @@ export default {
             const response = await jieLinkSystemManager.getPersonList(parkId, 1, 100, compareRule)
             
             if (response.data && response.data.code === '0') {
-              const personList = response.data.data?.personList || []
+              let personList = response.data.data?.personList || []
 
-              console.log(`园区 ${parkId} 查询到的人员列表:`, personList)
+              console.log(`步骤2（按姓名）、园区 ${parkId} 查询 ${personInfo.name} 的人员列表:`, personList)
               
-              // 检查是否存在重名现象
-              if (personList.length > 1) {
-                console.warn(`园区 ${parkId} 中存在重名人员，请到相应园区的道闸管理系统上处理`)
-                this.$message.warning(`园区 ${parkId} 中存在重名人员，请到相应园区的道闸管理系统上处理`)
-              }
-              
-              // 存储该园区的查询结果
-              parkResults[parkId] = {
-                hasAuthorization: personList.length > 0,
-                hasDuplicateNames: personList.length > 1,
-                vehicles: [],
-                parkName: jieLinkSystemConfigs[parkId]?.parkName || parkId,
-                personList: personList // 存储完整的人员列表，包含personId
+              // 检查姓名一致性：园区道闸系统使用模糊查询，需要验证返回人员姓名是否与查询姓名一致
+              if (personList.length > 0) {
+                // 过滤掉姓名不一致的人员（园区系统可能返回相似但不完全匹配的人员）
+                const matchedPersons = personList.filter(person => 
+                  person.personName === personInfo.name
+                )
+                
+                if (matchedPersons.length > 0) {
+                  console.log(`找到 ${matchedPersons.length} 个姓名完全匹配的人员`)
+                  
+                  // 处理重名人员：只保留完全匹配的人员，过滤掉带数字后缀的重名人员
+                  if (matchedPersons.length > 1) {
+                    console.warn(`园区 ${parkId} 中存在重名人员，将过滤掉带数字后缀的人员`)
+                    
+                    // 过滤逻辑：只保留完全匹配的人员名称
+                    const exactMatchPersons = matchedPersons.filter(person => 
+                      person.personName === personInfo.name
+                    )
+                    
+                    if (exactMatchPersons.length > 0) {
+                      console.log(`过滤后保留完全匹配的人员:`, exactMatchPersons)
+                      personList = exactMatchPersons
+                    } else {
+                      // 如果没有完全匹配的人员，保留第一个结果
+                      console.warn(`没有找到完全匹配的人员，将使用第一个结果:`, matchedPersons[0])
+                      personList = [matchedPersons[0]]
+                    }
+                  } else {
+                    // 只有一个匹配人员，直接使用
+                    personList = matchedPersons
+                  }
+                } else {
+                  // 没有找到姓名匹配的人员，说明查询结果不匹配
+                  console.warn(`园区 ${parkId} 查询结果不匹配：查询姓名"${personInfo.name}"，返回人员姓名与查询不一致`)
+                  personList = []
+                }
               }
               
               // 提取该人员的车牌信息
+              const vehicles = []
               personList.forEach(person => {
                 if (person.vehicleList) {
                   person.vehicleList.forEach(vehicle => {
                     if (vehicle.plateNumber) {
-                      parkResults[parkId].vehicles.push({
+                      vehicles.push({
                         plateNumber: vehicle.plateNumber,
                         plateColor: vehicle.plateColor || '未知',
                         vehicleBrand: vehicle.vehicleBrand || '未知',
@@ -1152,6 +1561,18 @@ export default {
                   })
                 }
               })
+              
+              // 存储该园区的查询结果
+              // 有授权的条件：找到人员且该人员有车牌凭证
+              const hasAuth = personList.length > 0 && vehicles.length > 0
+              
+              parkResults[parkId] = {
+                hasAuthorization: hasAuth,
+                hasDuplicateNames: personList.length > 1,
+                vehicles: vehicles,
+                parkName: jieLinkSystemConfigs[parkId]?.parkName || parkId,
+                personList: personList // 存储完整的人员列表，包含personId
+              }
             } else {
               // API返回错误，该园区无授权
               parkResults[parkId] = {
@@ -1162,7 +1583,7 @@ export default {
               }
             }
           } catch (parkError) {
-            console.warn(`查询园区 ${parkId} 的人员车牌凭证失败:`, parkError)
+            console.warn(`步骤3（按姓名）、查询园区 ${parkId} 的人员车牌凭证失败:`, parkError)
             // 查询失败，该园区无授权
             parkResults[parkId] = {
               hasAuthorization: false,
@@ -1174,7 +1595,6 @@ export default {
           }
         }
         
-        console.log('园区授权查询结果:', parkResults)
         return parkResults
         
       } catch (error) {
@@ -1225,9 +1645,43 @@ export default {
         
         this.$message.success('权限保存成功')
         this.editDialogVisible = false
+        
+        // 权限下发成功后，自动刷新页面数据
+        this.refreshUserPermissions()
       } catch (error) {
         console.error('保存权限失败:', error)
         this.$message.error('权限保存失败: ' + error.message)
+      }
+    },
+    
+    /**
+     * 刷新用户权限数据
+     */
+    async refreshUserPermissions() {
+      try {
+        console.log('开始刷新用户权限数据...')
+        console.log(`当前搜索查询: "${this.searchQuery}", 搜索类型: ${this.searchType}`)
+        
+        // 如果当前有搜索查询，则重新搜索
+        if (this.searchQuery.trim()) {
+          console.log(`使用当前搜索查询刷新数据: "${this.searchQuery}", 类型: ${this.searchType}`)
+          
+          // 确保searchType有默认值
+          if (!this.searchType) {
+            this.searchType = 'person-by-name' // 默认按姓名搜索
+            console.log('设置默认搜索类型: person-by-name')
+          }
+          
+          await this.loadUserPermissions()
+        } else {
+          console.log('没有搜索查询，清空数据')
+          this.userPermissions = []
+        }
+        
+        console.log('用户权限数据刷新完成')
+      } catch (error) {
+        console.error('刷新用户权限数据失败:', error)
+        this.$message.warning('数据刷新失败，请手动刷新页面')
       }
     },
 
@@ -1248,8 +1702,47 @@ export default {
           throw new Error('未选择套餐')
         }
         
-        // 获取当前园区对应的personId
-        const parkPersonId = userInfo.parkPersonIds?.[selectedPark.parkId] || ''
+        // 检查当前园区中人员状态
+        const parkResult = userInfo.parkDetails?.[selectedPark.parkId]
+        let parkPersonId = userInfo.parkPersonIds?.[selectedPark.parkId] || ''
+        
+        // 如果人员在园区系统中不存在，先调用5.5.3接口新增人员资料
+        if (!parkPersonId && this.showPersonInfoForm) {
+          try {
+            // 验证人员信息表单
+            await this.$refs.personInfoForm.validate()
+            
+            // 准备新增人员的数据
+            const personData = {
+              personName: userInfo.name, // 使用用户姓名
+              mobile: this.personInfoForm.mobile,
+              remark: '园区车辆道闸统一管理系统添加'
+            }
+            
+            // 调用5.5.3接口新增人员资料
+            this.$message.info(`正在为园区 ${selectedPark.name} 新增人员资料...`)
+            const addPersonResult = await jieLinkSystemManager.addPerson(selectedPark.parkId, personData)
+            
+            if (addPersonResult.data.code === '0') {
+              // 获取新增人员的personId
+              parkPersonId = addPersonResult.data.data.personId
+              this.$message.success(`人员资料新增成功，personId: ${parkPersonId}`)
+              
+              // 更新用户信息中的personId
+              if (!userInfo.parkPersonIds) {
+                userInfo.parkPersonIds = {}
+              }
+              userInfo.parkPersonIds[selectedPark.parkId] = parkPersonId
+            } else {
+              throw new Error(addPersonResult.data.msg || '新增人员资料失败')
+            }
+            
+          } catch (error) {
+            console.error('新增人员资料失败:', error)
+            throw new Error(`新增人员资料失败: ${error.message}`)
+          }
+        }
+        
         if (!parkPersonId) {
           console.warn(`园区 ${selectedPark.parkId} 未找到对应的personId，将使用默认值`)
         }
@@ -1266,11 +1759,25 @@ export default {
           return this.gates.find(gate => gate.id === gateId)
         }).filter(gate => gate !== undefined) // 过滤掉未找到的gate
         
+        // 确定要使用的车牌信息：优先使用用户填写的车牌表单数据，如果没有则使用已有的车牌列表
+        let plateColor = []
+        let vehicleNumbers = []
+        
+        if (this.showVehicleForm && this.vehicleFormList.length > 0) {
+          // 使用用户填写的车牌信息表单数据
+          plateColor = this.vehicleFormList.map(vehicle => vehicle.plateColor)
+          vehicleNumbers = this.vehicleFormList.map(vehicle => vehicle.plateNumber)
+        } else if (this.userPlateList.length > 0) {
+          // 使用已有的车牌列表数据
+          plateColor = this.userPlateList.map(plate => plate.color)
+          vehicleNumbers = this.userPlateList.map(plate => plate.number)
+        }
+        
         // 创建包含车牌颜色信息的用户信息
         const userInfoWithPlateColor = {
           ...userInfoWithCorrectPersonId,
-          plateColor: this.userPlateList.map(plate => plate.color), // 传递所有车牌的颜色
-          vehicle: this.userPlateList.map(plate => plate.number).join(',') // 传递所有车牌号码
+          plateColor: plateColor, // 传递车牌颜色
+          vehicle: vehicleNumbers.join(',') // 传递车牌号码
         }
         
         const parkServiceRequests = await jieLinkSystemManager.generateParkServiceRequestByPark(
@@ -1283,50 +1790,55 @@ export default {
         console.log('按园区分组的车场服务请求数据:', parkServiceRequests)
         
         // 为每个园区分别调用第三方接口下发权限
-        // const results = []
+        const results = []
         
-        // for (const { parkId, requestData } of parkServiceRequests) {
-        //   try {
-        //     console.log(`为园区 ${parkId} 下发权限...`)
+        for (const { parkId, requestData } of parkServiceRequests) {
+          try {
+            console.log(`为园区 ${parkId} 下发权限...`)
             
-        //     // 调用第三方接口下发权限
-        //     const response = await jieLinkSystemManager.downParkCredential(
-        //       parkId,
-        //       requestData
-        //     )
+            // 调用第三方接口下发权限
+            const response = await jieLinkSystemManager.downParkCredential(
+              parkId,
+              requestData
+            )
             
-        //     console.log(`园区 ${parkId} 权限下发结果:`, response)
+            console.log(`园区 ${parkId} 权限下发结果:`, response)
             
-        //     // 检查接口返回结果
-        //     if (response.code !== '0') {
-        //       throw new Error(response.msg || `园区 ${parkId} 权限下发失败`)
-        //     }
+            // 检查接口返回结果 - 根据新的数据结构调整
+            if (response.data.data && response.data.data.resultList.length > 0) {
+              const resultItem = response.data.data.resultList[0]
+              if (resultItem.result !== 0) {
+                throw new Error(resultItem.message || `园区 ${parkId} 权限下发失败`)
+              }
+            } else {
+              throw new Error(response.msg || `园区 ${parkId} 权限下发失败`)
+            }
             
-        //     results.push({
-        //       parkId: parkId,
-        //       success: true,
-        //       response: response
-        //     })
+            results.push({
+              parkId: parkId,
+              success: true,
+              response: response
+            })
             
-        //   } catch (error) {
-        //     console.error(`园区 ${parkId} 权限下发失败:`, error)
-        //     results.push({
-        //       parkId: parkId,
-        //       success: false,
-        //       error: error.message
-        //     })
-        //   }
-        // }
+          } catch (error) {
+            console.error(`园区 ${parkId} 权限下发失败:`, error)
+            results.push({
+              parkId: parkId,
+              success: false,
+              error: error.message
+            })
+          }
+        }
         
-        // // 检查是否有失败的园区
-        // const failedResults = results.filter(r => !r.success)
-        // if (failedResults.length > 0) {
-        //   const errorMessage = failedResults.map(r => `园区 ${r.parkId}: ${r.error}`).join('; ')
-        //   throw new Error(`部分园区权限下发失败: ${errorMessage}`)
-        // }
+        // 检查是否有失败的园区
+        const failedResults = results.filter(r => !r.success)
+        if (failedResults.length > 0) {
+          const errorMessage = failedResults.map(r => `园区 ${r.parkId}: ${r.error}`).join('; ')
+          throw new Error(`部分园区权限下发失败: ${errorMessage}`)
+        }
         
-        // console.log('所有园区权限下发成功:', results)
-        // return results
+        console.log('所有园区权限下发成功:', results)
+        return results
       } catch (error) {
         console.error('调用第三方车场服务接口失败:', error)
         throw new Error(`车场服务开通失败: ${error.message}`)
@@ -1384,6 +1896,50 @@ export default {
       this.currentEditUser = {}
       this.selectedGates = []
       this.selectedPackages = []
+      this.showPersonInfoForm = false
+      this.showVehicleForm = false
+      this.resetPersonInfoForm()
+      this.resetVehicleForm()
+    },
+    
+    /**
+     * 重置人员信息表单
+     */
+    resetPersonInfoForm() {
+      this.personInfoForm = {
+        mobile: ''
+      }
+    },
+    
+    /**
+     * 重置车牌信息表单
+     */
+    resetVehicleForm() {
+      this.vehicleFormList = [
+        {
+          plateNumber: '',
+          plateColor: 'BLUE'
+        }
+      ]
+    },
+    
+    /**
+     * 添加车牌表单
+     */
+    addVehicleForm() {
+      this.vehicleFormList.push({
+        plateNumber: '',
+        plateColor: 'BLUE'
+      })
+    },
+    
+    /**
+     * 删除车牌表单
+     */
+    removeVehicleForm(index) {
+      if (this.vehicleFormList.length > 1) {
+        this.vehicleFormList.splice(index, 1)
+      }
     },
     
     /**
@@ -1678,13 +2234,23 @@ export default {
 .plate-color-section {
   margin-top: 15px;
   padding-top: 15px;
-  border-top: 1px solid #ebeef5;
 }
 
 .plate-color-section h5 {
   margin: 0 0 15px 0;
   color: #303133;
   font-size: 14px;
+}
+
+.color-prompt {
+  font-size: 14px;
+  font-weight: 600;
+  color: #303133;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  background-color: #f0f7ff;
+  border-left: 4px solid #409eff;
+  border-radius: 4px;
 }
 
 .plate-color-item {
@@ -2220,5 +2786,467 @@ export default {
     padding: 3px 6px;
     margin: 1px 2px 1px 0;
   }
+}
+
+/* 人员信息表单美化 */
+.person-info-section {
+  margin-bottom: 24px;
+  padding: 20px;
+  background: linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%);
+  border-radius: 12px;
+  border: 1px solid #e4e7ed;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+  transition: all 0.3s ease;
+}
+
+.person-info-section:hover {
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12);
+  transform: translateY(-1px);
+}
+
+.person-info-section h4 {
+  margin: 0 0 16px 0;
+  color: #303133;
+  font-size: 16px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.person-info-section h4::before {
+  content: '👤';
+  font-size: 18px;
+}
+
+.person-info-form {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+.person-info-form .el-form-item {
+  margin-bottom: 0;
+}
+
+.person-info-form .el-input__inner {
+  border-radius: 8px;
+  border: 1px solid #dcdfe6;
+  transition: all 0.3s ease;
+  height: 40px;
+  font-size: 14px;
+}
+
+.person-info-form .el-input__inner:focus {
+  border-color: #409eff;
+  box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2);
+}
+
+.person-info-form .el-form-item__label {
+  font-weight: 600;
+  color: #606266;
+  font-size: 14px;
+}
+
+/* 车牌信息表单美化 */
+.vehicle-info-section {
+  margin-bottom: 24px;
+}
+
+.vehicle-info-section h4 {
+  margin: 0 0 16px 0;
+  color: #303133;
+  font-size: 16px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vehicle-info-section h4::before {
+  content: '🚗';
+  font-size: 18px;
+}
+
+.vehicle-form-item {
+  margin-bottom: 16px;
+  padding: 20px;
+  background: linear-gradient(135deg, #f8f9fa 0%, #ffffff 100%);
+  border-radius: 12px;
+  border: 1px solid #e4e7ed;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+  transition: all 0.3s ease;
+}
+
+.vehicle-form-item:hover {
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12);
+  transform: translateY(-1px);
+}
+
+.vehicle-form-item-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #ebeef5;
+}
+
+.vehicle-form-item-title {
+  font-weight: 600;
+  color: #409eff;
+  font-size: 14px;
+}
+
+.vehicle-form-item-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.vehicle-form-item-actions .el-button {
+  padding: 6px 12px;
+  font-size: 12px;
+  border-radius: 6px;
+}
+
+.vehicle-form-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: stretch;
+}
+
+.form-field-group {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 80px;
+}
+
+.vehicle-form-fields .el-form-item {
+  margin-bottom: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.plate-color-section {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  justify-content: center;
+}
+
+.vehicle-form-fields .el-input__inner {
+  border-radius: 8px;
+  border: 1px solid #dcdfe6;
+  transition: all 0.3s ease;
+  height: 40px;
+  font-size: 14px;
+}
+
+.vehicle-form-fields .el-input__inner:focus {
+  border-color: #409eff;
+  box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2);
+}
+
+.vehicle-form-fields .el-form-item__label {
+  font-weight: 600;
+  color: #606266;
+  font-size: 14px;
+}
+
+/* 车牌颜色选择器美化 */
+.plate-color-section {
+  margin-top: 8px;
+}
+
+.plate-color-section .color-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.plate-color-section .color-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 2px solid #e4e7ed;
+  background: white;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  min-width: 100px;
+}
+
+.plate-color-section .color-option:hover {
+  border-color: #409eff;
+  background: #f0f7ff;
+  transform: translateY(-1px);
+}
+
+.plate-color-section .color-option.color-option-selected {
+  border-color: #409eff;
+  background: #ecf5ff;
+  box-shadow: 0 2px 8px rgba(64, 158, 255, 0.2);
+}
+
+.plate-color-section .color-label {
+  font-size: 14px;
+  color: #606266;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.plate-color-section .color-label::before {
+  content: '';
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  border: 2px solid #dcdfe6;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.plate-color-section .color-option.color-option-selected .color-label::before {
+  border-width: 3px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+/* 添加车牌按钮美化 */
+.add-vehicle-btn {
+  width: 100%;
+  margin-top: 16px;
+  padding: 12px;
+  border: 2px dashed #dcdfe6;
+  border-radius: 8px;
+  background: #fafafa;
+  color: #606266;
+  font-size: 14px;
+  font-weight: 600;
+  transition: all 0.3s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.add-vehicle-btn:hover {
+  border-color: #409eff;
+  background: #f0f7ff;
+  color: #409eff;
+  transform: translateY(-1px);
+}
+
+.add-vehicle-btn::before {
+  content: '+';
+  font-size: 18px;
+  font-weight: bold;
+}
+
+/* 响应式调整 */
+@media (max-width: 768px) {
+  .vehicle-form-fields {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  
+  .plate-color-section .color-options {
+    gap: 8px;
+  }
+  
+  .plate-color-section .color-option {
+    min-width: auto;
+    flex: 1;
+    justify-content: center;
+  }
+  
+  .person-info-section,
+  .vehicle-form-item {
+    padding: 16px;
+  }
+}
+
+/* 注销权限对话框样式 */
+.cancel-permission-dialog-custom .el-dialog__body {
+  padding: 20px;
+}
+
+.cancel-permission-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* 用户信息卡片样式 */
+.user-info-card {
+  background: #f8f9fa;
+  border-radius: 8px;
+  padding: 20px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.user-info-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.section-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #333;
+}
+
+.user-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-size: 20px;
+}
+
+.user-info-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.user-info-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.info-label {
+  font-weight: 500;
+  color: #666;
+  min-width: 60px;
+}
+
+.info-value {
+  color: #333;
+  font-weight: 400;
+}
+
+/* 园区选择部分样式 */
+.park-selection-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.park-list-container {
+  background: white;
+  border: 1px solid #e4e7ed;
+  border-radius: 8px;
+  padding: 16px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+}
+
+.park-checkbox-item {
+  display: flex;
+  align-items: center;
+  padding: 12px 16px;
+  margin-bottom: 8px;
+  background: #fafafa;
+  border-radius: 6px;
+  transition: all 0.3s ease;
+  cursor: pointer;
+}
+
+.park-checkbox-item:hover {
+  background: #f0f2f5;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+/* 禁用状态的样式 */
+.park-checkbox-item.is-disabled {
+  background: #f5f7fa;
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.park-checkbox-item.is-disabled:hover {
+  background: #f5f7fa;
+  box-shadow: none;
+}
+
+.park-checkbox-content {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+.park-name {
+  font-weight: 500;
+  color: #333;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 无权限标签样式 */
+.no-permission-tag {
+  font-size: 12px;
+  color: #909399;
+  background: #f5f7fa;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-weight: normal;
+}
+
+/* 禁用状态下的文字样式 */
+.park-checkbox-item.is-disabled .park-name {
+  color: #909399;
+}
+
+.park-checkbox-item.is-disabled .no-permission-tag {
+  color: #c0c4cc;
+  background: #e4e7ed;
+}
+
+.park-id {
+  font-size: 12px;
+  color: #909399;
+}
+
+/* 对话框按钮样式 */
+.cancel-permission-dialog-wrapper .dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 20px;
+  background: #fafafa;
+  border-top: 1px solid #e4e7ed;
+  border-radius: 0 0 8px 8px;
+}
+
+.cancel-permission-dialog-wrapper .el-button {
+  padding: 10px 24px;
+  border-radius: 6px;
+  font-weight: 500;
+}
+
+.cancel-permission-dialog-wrapper .el-button--danger {
+  background: #f56c6c;
+  border-color: #f56c6c;
+}
+
+.cancel-permission-dialog-wrapper .el-button--danger:hover {
+  background: #f78989;
+  border-color: #f78989;
 }
 </style>

@@ -46,8 +46,6 @@ class UserDataService {
         }
       })
 
-      console.log('根据姓名模糊搜索用户数据成功:', response.data)
-
       // 转换数据格式，确保字段映射正确
       const users = this.transformUserData(response.data || [])
 
@@ -56,8 +54,6 @@ class UserDataService {
         data: users,
         timestamp: now
       })
-
-      console.log('转换后的用户数据:', users)
 
       return users
     } catch (error) {
@@ -124,6 +120,11 @@ class UserDataService {
     // 确保输入数据是数组格式
     let dataArray = []
     
+    // 处理后端返回的嵌套格式 { success: true, data: [...] }
+    if (users && typeof users === 'object' && users.data) {
+      users = users.data
+    }
+    
     if (Array.isArray(users)) {
       dataArray = users
     } else if (users && typeof users === 'object') {
@@ -149,11 +150,12 @@ class UserDataService {
       gender: user.gender, // 性别
       
       // 组织信息
-      department: user.dep_name, // 所在部门
+      department: user.organ_full_path || user.dep_name || '未知部门', // 机构全称优先
       unitName: user.unit_name, // 所在单位
       officeName: user.office_name, // 所在处室
       organId: user.organ_id, // 所属机构代码
       e0122: user.e0122, // 所属机构层级代码
+      organFullPath: user.organ_full_path, // 机构全称
       
       // 岗位信息
       workPost: user.work_post, // 岗位名称

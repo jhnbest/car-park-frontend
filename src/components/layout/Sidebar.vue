@@ -1,11 +1,5 @@
 <template>
   <div class="sidebar">
-    <!-- <div class="sidebar-header">
-      <div class="system-logo">
-        <i class="el-icon-s-promotion icon"></i>
-        <span>车辆道闸管理系统</span>
-      </div>
-    </div> -->
     <div 
       class="nav-item" 
       :class="{'active': activeView === 'Dashboard'}"
@@ -22,22 +16,14 @@
       <i class="el-icon-lock icon"></i>
       <span>权限管理</span>
     </div>
-    <!-- <div 
+    <div 
       class="nav-item" 
-      :class="{'active': activeView === 'organization'}"
-      @click="$emit('change-view', 'organization')"
+      :class="{'active': activeView === 'Scheduler'}"
+      @click="$emit('change-view', 'Scheduler')"
     >
-      <i class="el-icon-s-custom icon"></i>
-      <span>人员组织</span>
-    </div> -->
-    <!-- <div 
-      class="nav-item" 
-      :class="{'active': activeView === 'setting'}"
-      @click="$emit('change-view', 'setting')"
-    >
-      <i class="el-icon-setting icon"></i>
-      <span>系统设置</span>
-    </div> -->
+      <i class="el-icon-time icon"></i>
+      <span>定时任务</span>
+    </div>
   </div>
 </template>
 

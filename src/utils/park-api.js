@@ -69,6 +69,28 @@ class JieLinkSystemManager {
       return config
     })
 
+    // 设置响应拦截器，处理401未授权错误
+    instance.interceptors.response.use(
+      response => {
+        // 正常响应直接返回
+        return response
+      },
+      error => {
+        const errorCode = error.response?.status
+        
+        // 处理401未授权错误
+        if (errorCode === 401) {
+          // token过期，清除本地存储并跳转到登录页
+          localStorage.removeItem('token')
+          store.commit('SET_USER', { name: '', role: '', token: '' })
+          store.commit('SET_TOKEN', '')
+          window.location.href = '/login'
+        }
+        
+        return Promise.reject(error)
+      }
+    )
+
     this.instances.set(parkId, instance)
   }
 
@@ -201,10 +223,60 @@ class JieLinkSystemManager {
     
     try {
       const result = await this.post(parkId, '/base/personlist', params);
-      console.log('查询人事资料成功:', result);
       return result;
     } catch (error) {
       console.error('查询人事资料失败:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * 新增人事资料（捷顺API 5.5.3接口）
+   * 接口地址：/base/addperson
+   * 请求方法：POST
+   * @param {string} parkId - 园区ID
+   * @param {Object} personData - 人员数据
+   * @param {string} personData.personName - 人员姓名（必填）
+   * @param {string} personData.mobile - 手机号码（必填）
+   * @param {string} personData.remark - 备注（选填）
+   * @returns {Promise<Object>} - 新增结果，包含personId
+   */
+  async addPerson(parkId, personData) {
+    const params = {
+      personName: personData.personName,
+      mobile: personData.mobile,
+      remark: personData.remark || ''
+    };
+    
+    try {
+      const result = await this.post(parkId, '/base/addperson', params);
+      console.log('新增人事资料成功:', result);
+      return result;
+    } catch (error) {
+      console.error('新增人事资料失败:', error);
+      throw error;
+    }
+  }
+  
+  /**
+   * 删除人事资料（捷顺API 5.5.5接口）
+   * 接口地址：/base/delperson
+   * 请求方法：POST
+   * @param {string} parkId - 园区ID
+   * @param {string} personId - 人员ID（必填）
+   * @returns {Promise<Object>} - 删除结果
+   */
+  async deletePerson(parkId, personId) {
+    const params = {
+      personId: personId
+    };
+    
+    try {
+      const result = await this.post(parkId, '/base/deleteperson', params);
+      console.log(`删除人事资料成功，personId: ${personId}`, result);
+      return result;
+    } catch (error) {
+      console.error(`删除人事资料失败，personId: ${personId}`, error);
       throw error;
     }
   }
@@ -339,7 +411,7 @@ class JieLinkSystemManager {
             vehicleInfo: {
               plateColor: plateColor // 车牌颜色
             },
-            status: '1' // 凭证状态 '1':正常  '2':挂失/冻结   '4':注销
+            status: 'NORMAL' // 凭证状态 'NORMAL':正常  'LOSSED':挂失/冻结   'BACKED':注销
           })
         })
 

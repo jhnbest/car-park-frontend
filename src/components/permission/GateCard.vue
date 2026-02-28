@@ -14,7 +14,7 @@
         <div class="info-value">{{ gate.authorizedCount }}</div>
       </div>
       <div class="info-item">
-        <div class="info-label">今日通行</div>
+        <div class="info-label">今日场内车辆</div>
         <div class="info-value">{{ gate.dailyPass }}次</div>
       </div>
       <el-divider></el-divider>

@@ -5,19 +5,19 @@
         <div class="search-type-tabs">
           <div 
             class="search-type-tab" 
-            :class="{ active: searchType === 'person-by-mfid' }"
-            @click="searchType = 'person-by-mfid'"
-          >
-            <i class="el-icon-user"></i>
-            <span>搜索人员（按工号）</span>
-          </div>
-          <div 
-            class="search-type-tab" 
             :class="{ active: searchType === 'person-by-name' }"
             @click="searchType = 'person-by-name'"
           >
             <i class="el-icon-user"></i>
             <span>搜索人员（按姓名）</span>
+          </div>
+          <div 
+            class="search-type-tab" 
+            :class="{ active: searchType === 'person-by-mfid' }"
+            @click="searchType = 'person-by-mfid'"
+          >
+            <i class="el-icon-user"></i>
+            <span>搜索人员（按工号）</span>
           </div>
           <div 
             class="search-type-tab" 
@@ -60,22 +60,12 @@ export default {
         { value: 'all', label: '全部道闸' }
       ]
     },
-    // 是否显示数据源切换按钮
-    showDataSourceToggle: {
-      type: Boolean,
-      default: false
-    },
-    // 当前使用的数据源模式
-    useRealAPI: {
-      type: Boolean,
-      default: false
-    }
   },
   data() {
     return {
       searchQuery: '',
       gateScope: 'all',
-      searchType: 'person-by-mfid' // 默认按工号搜索人员
+      searchType: 'person-by-name' // 默认按姓名搜索人员
     }
   },
   methods: {

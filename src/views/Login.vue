@@ -4,7 +4,6 @@
       <div class="login-header">
         <i class="el-icon-s-promotion logo-icon"></i>
         <h2 class="login-title">厦门航空园区车辆道闸统一管理平台</h2>
-        <!-- <p class="login-subtitle">统一管理平台</p> -->
       </div>
       
       <el-form class="login-form" :model="loginForm" :rules="loginRules" ref="loginForm">
@@ -19,22 +18,39 @@
         <el-form-item prop="password">
           <el-input
             prefix-icon="el-icon-lock"
-            type="password"
+            :type="passwordVisible ? 'text' : 'password'"
             v-model="loginForm.password"
             placeholder="请输入密码"
             size="large"
             @keyup.enter="handleLogin"
-          ></el-input>
+          >
+            <i 
+              slot="suffix" 
+              class="el-input__icon password-toggle" 
+              :class="passwordVisible ? 'el-icon-view' : 'el-icon-hide'"
+              @click="passwordVisible = !passwordVisible"
+            ></i>
+          </el-input>
         </el-form-item>
         <el-button 
           type="primary" 
           @click="handleLogin" 
           class="login-btn"
           size="large"
+          :loading="loading"
         >
-          登录系统
+          {{ loading ? '登录中...' : '登录系统' }}
         </el-button>
       </el-form>
+
+      <el-alert
+        v-if="errorMessage"
+        :title="errorMessage"
+        type="error"
+        show-icon
+        :closable="false"
+        class="login-error"
+      />
     </div>
   </div>
 </template>
@@ -42,10 +58,6 @@
 <script>
 import http from '@/utils/http'
 
-/**
- * 登录页面组件
- * 仅包含登录功能
- */
 export default {
   name: 'Login',
   data() {
@@ -57,37 +69,45 @@ export default {
       loginRules: {
         username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
         password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
-      }
+      },
+      passwordVisible: false,
+      loading: false,
+      errorMessage: ''
     }
   },
   methods: {
-    /**
-     * 处理用户登录
-     */
     async handleLogin() {
+      this.errorMessage = ''
+      
       try {
         const valid = await this.$refs.loginForm.validate()
         if (!valid) return
         
-        // 发送登录请求
+        this.loading = true
+        
         const response = await http.post('/auth/login', { 
           username: this.loginForm.username, 
           password: this.loginForm.password 
         })
         
-        
-        // 通过store action处理登录逻辑（传递完整的响应数据）
         await this.$store.dispatch('login', response.data)
-        
-        // 登录成功后跳转到首页 - 使用replace避免导航守卫冲突
         this.$router.replace('/')
         
       } catch (error) {
-        console.error('登录失败 - 完整错误对象:', error)
-        console.error('登录失败 - 状态码:', error.code)
-        console.error('登录失败 - 错误信息:', error.message)
-        console.error('登录失败 - 响应数据:', error.response?.data)
-        this.$message.error('登录失败，请重试')
+        console.error('登录失败:', error)
+        const errorMsg = error.response?.data?.message || error.message || '登录失败，请重试'
+        
+        if (errorMsg.includes('用户不存在') || errorMsg.includes('账号')) {
+          this.errorMessage = '用户名不存在'
+        } else if (errorMsg.includes('密码') || errorMsg.includes('password')) {
+          this.errorMessage = '密码错误'
+        } else if (errorMsg.includes('账号') || errorMsg.includes('禁用') || errorMsg.includes('锁定')) {
+          this.errorMessage = errorMsg
+        } else {
+          this.errorMessage = errorMsg
+        }
+      } finally {
+        this.loading = false
       }
     }
   }
@@ -100,14 +120,12 @@ export default {
   justify-content: center;
   align-items: center;
   min-height: 100vh;
-  /* 添加渐变背景，与侧边栏风格保持一致 */
   background: linear-gradient(135deg, var(--primary-light) 0%, var(--primary-dark) 100%);
   padding: 20px;
   position: relative;
   overflow: hidden;
 }
 
-/* 添加背景装饰元素 */
 .login-container::before {
   content: '';
   position: absolute;
@@ -175,6 +193,20 @@ export default {
   background: var(--primary-dark);
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(52, 152, 219, 0.3);
+}
+
+.password-toggle {
+  cursor: pointer;
+  color: #909399;
+  font-size: 16px;
+}
+
+.password-toggle:hover {
+  color: var(--primary-color);
+}
+
+.login-error {
+  margin-top: 20px;
 }
 
 ::v-deep .el-input__inner {

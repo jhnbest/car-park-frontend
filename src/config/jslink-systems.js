@@ -20,10 +20,10 @@ export const jieLinkSystemConfigs = {
     // 车场套餐配置
     packages: [
       { name: 'VIP地面', code: 62 },
-      { name: 'VIP地面底库', code: 66},
+      { name: 'VIP地面地库', code: 66},
       { name: '产权车', code: 65 },
-      { name: '贵宾卡', code: 200 },
-      { name: '预约车', code: 67 }
+      // { name: '贵宾卡', code: 200 },
+      // { name: '预约车', code: 67 }
     ]
   },
 

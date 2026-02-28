@@ -4,6 +4,7 @@ import Dashboard from '@/views/Dashboard'
 import Permission from '@/views/Permission'
 import Organization from '@/views/Organization'
 import Setting from '@/views/Setting'
+import Scheduler from '@/views/Scheduler'
 import Login from '@/views/Login'
 import store from '@/store'
 
@@ -38,6 +39,12 @@ const routes = [
     path: '/setting',
     name: 'Setting',
     component: Setting,
+    meta: { requireAuth: true }
+  },
+  {
+    path: '/scheduler',
+    name: 'Scheduler',
+    component: Scheduler,
     meta: { requireAuth: true }
   }
 ]
