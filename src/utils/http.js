@@ -42,10 +42,18 @@ httpInstance.interceptors.response.use(
     return response.data;
   },
   error => {
-    const errorMessage = error.response?.data?.message || error.message;
+    const errorData = error.response?.data;
+    // 尝试多种可能的错误消息字段
+    const errorMessage = errorData?.msg || errorData?.message || error.message;
     const errorCode = error.response?.status;
+    const backendCode = errorData?.code || '';
     
-    console.error(`HTTP请求失败 [${errorCode}]:`, errorMessage);
+    // 构建详细的错误信息
+    const detailedMessage = backendCode 
+      ? `${errorMessage} (错误码: ${backendCode})`
+      : errorMessage;
+    
+    console.error(`HTTP请求失败 [${errorCode}]:`, errorData);
     
     // 根据错误码进行特殊处理
     if (errorCode === 401) {
@@ -58,7 +66,8 @@ httpInstance.interceptors.response.use(
     
     return Promise.reject({
       code: errorCode,
-      message: errorMessage,
+      message: detailedMessage,
+      fullError: errorData,
       response: error.response
     });
   }

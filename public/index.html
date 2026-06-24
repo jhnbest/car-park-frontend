@@ -6,6 +6,8 @@
     <meta name="viewport" content="width=device-width,initial-scale=1.0">
     <link rel="icon" href="<%= BASE_URL %>favicon.ico">
     <title><%= htmlWebpackPlugin.options.title %></title>
+    <!-- BPM流程引擎前端SDK - 需要从BPM系统后台下载并放置在public/domain.js -->
+    <script src="<%= webpackConfig.output.publicPath %>domain.js"></script>
   </head>
   <body>
     <noscript>

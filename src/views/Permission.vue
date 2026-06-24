@@ -133,21 +133,22 @@
                       </div>
                     </div>
                     <!-- 套餐选择下拉菜单 -->
-                    <el-dropdown 
+                    <el-dropdown
                       v-if="getParkPackages(gate.parkId).length > 0"
                       @command="handlePackageSelect"
+                      :hide-on-click="false"
                       class="package-dropdown"
                     >
                       <span class="package-trigger" @click.stop>
                         <i class="el-icon-arrow-down"></i>
                       </span>
                       <el-dropdown-menu slot="dropdown">
-                        <el-dropdown-item 
-                          v-for="pkg in getParkPackages(gate.parkId)" 
-                          :key="pkg.code" 
+                        <el-dropdown-item
+                          v-for="pkg in getParkPackages(gate.parkId)"
+                          :key="pkg.code"
                           :command="{ parkId: gate.parkId, packageCode: pkg.code }"
                           class="package-menu-item"
-                          :class="{ 'package-menu-item-selected': selectedPackages.includes(pkg.code) }"
+                          :class="{ 'package-menu-item-selected': isPackageSelected(gate.parkId, pkg.code) }"
                         >
                           <span class="package-menu-name">{{ pkg.name }}</span>
                         </el-dropdown-item>
@@ -208,7 +209,7 @@
           <div class="park-list-container">
             <el-checkbox-group v-model="selectedCancelParks">
               <el-checkbox 
-                v-for="(config, parkId) in jieLinkSystemConfigs" 
+                v-for="(config, parkId) in this.jieLinkSystemConfigs" 
                 :key="parkId"
                 :label="parkId"
                 :disabled="!isParkAuthorized(parkId)"
@@ -283,9 +284,10 @@
 import ActionBar from '@/components/permission/ActionBar'
 import GateCard from '@/components/permission/GateCard'
 import PermissionTable from '@/components/permission/PermissionTable'
-import { jieLinkSystemConfigs, initJieLinkSystems } from '@/config/jslink-systems'
+import jieLinkService from '@/services/jieLinkService'
 import jieLinkSystemManager from '@/utils/park-api'
 import userDataService from '@/services/user-data-service'
+import { parkDataService } from '@/services/park-data-service'
 
 export default {
   name: 'Permission',
@@ -300,7 +302,9 @@ export default {
       searchQuery: '',
       searchType: 'person-by-name', // 搜索类型：person-by-name-按姓名，person-by-mfid-按工号，vehicle-车牌号
       // 从配置文件获取园区信息，并生成道闸数据
-      gates: this.generateGatesFromConfig(),
+      gates: [],
+      // 园区配置数据
+      parkConfigs: {},
       // 用户权限数据相关
       userPermissions: [], // 清空硬编码数据，改为动态获取
       loading: false,
@@ -308,7 +312,7 @@ export default {
       editDialogVisible: false,
       currentEditUser: {},
       selectedGates: [],
-      selectedPackages: [],
+      selectedPackages: {},
       // 注销权限相关状态
       cancelPermissionDialogVisible: false,
       currentCancelUser: {},
@@ -359,10 +363,10 @@ export default {
   },
   computed: {
     /**
-     * 获取所有园区配置（用于模板中访问）
+     * 获取所有园区配置（从后端API获取）
      */
     jieLinkSystemConfigs() {
-      return jieLinkSystemConfigs
+      return this.parkConfigs || {}
     },
     
     /**
@@ -435,16 +439,16 @@ export default {
     }
   },
   async mounted() {
-    // 组件挂载时初始化捷顺科技道闸系统配置
     try {
-      await initJieLinkSystems()
+      await parkDataService.initParkConfigs()
+      // 将园区配置存储到组件数据中
+      this.parkConfigs = parkDataService.parkConfigs
+      console.log('Permission mounted, parkConfigs:', JSON.stringify(this.parkConfigs))
+      // 初始化道闸数据
+      this.gates = this.generateGatesFromConfig()
     } catch (error) {
-      console.error('捷顺科技道闸系统配置初始化失败:', error)
-      this.$message.error('系统配置初始化失败，请刷新页面重试')
+      console.error('获取园区配置失败:', error)
     }
-    
-    // // 组件挂载时加载第一页用户数据
-    // this.loadUserPermissions()
   },
   methods: {
     handleCreateGroup() {
@@ -462,8 +466,26 @@ export default {
       // 模拟已授权的套餐（这里应该从后端获取实际数据）
       // this.selectedPackages = this.getUserAuthorizedPackages(user)
       
-      // 初始化用户车牌列表
-      this.userPlateList = this.parseUserPlateNumbers(user)
+      // 初始化用户车牌列表 - 从 authorizedParksDetail 中收集不重复的车牌
+      let plateNumbers = []
+      if (user.authorizedParksDetail && user.authorizedParksDetail.length > 0) {
+        // 收集所有园区的车牌并去重
+        const allPlates = user.authorizedParksDetail
+          .filter(p => p.hasPermission && p.credentialInfoList && p.credentialInfoList.length > 0)
+          .flatMap(p => p.credentialInfoList.map(c => c.credentialNo))
+        plateNumbers = [...new Set(allPlates)]
+      }
+      
+      // 如果没有从 authorizedParksDetail 获取到车牌，则尝试从 user.vehicle 获取
+      if (plateNumbers.length === 0) {
+        plateNumbers = user.vehicle ? [user.vehicle] : []
+      }
+      
+      // 将车牌数组转换为对象数组
+      this.userPlateList = plateNumbers.map((number, index) => ({
+        number: number,
+        color: index === 0 ? 'BLUE' : 'BLUE'
+      }))
       
       // 重置表单数据
       this.resetPersonInfoForm()
@@ -552,7 +574,7 @@ export default {
               }
               
               // 调用删除人事资料接口
-              await jieLinkSystemManager.deletePerson(parkId, personId)
+              await jieLinkService.deletePerson(parkId, personId)
               
               results.push({
                 parkId,
@@ -610,11 +632,11 @@ export default {
       // 如果没有选择园区，尝试获取第一个园区信息
       if (!selectedPark) {
         // 获取所有园区信息
-        const allParks = Object.keys(jieLinkSystemConfigs).map(parkId => ({
+        const allParks = Object.keys(this.jieLinkSystemConfigs).map(parkId => ({
           id: parkId,
           parkId: parkId,
-          name: jieLinkSystemConfigs[parkId]?.parkName || parkId,
-          config: jieLinkSystemConfigs[parkId]
+          name: this.jieLinkSystemConfigs[parkId]?.parkName || parkId,
+          config: this.jieLinkSystemConfigs[parkId]
         }))
         
         if (allParks.length > 0) {
@@ -759,9 +781,9 @@ export default {
             const parkResults = await this.queryVehicleCredentialsByPerson(personInfo)
             
             // 获取所有园区信息
-            const allParks = Object.keys(jieLinkSystemConfigs).map(parkId => ({
+            const allParks = Object.keys(this.jieLinkSystemConfigs).map(parkId => ({
               parkId,
-              parkName: jieLinkSystemConfigs[parkId]?.parkName || parkId,
+              parkName: this.jieLinkSystemConfigs[parkId]?.parkName || parkId,
               hasPermission: false // 默认没有权限
             }))
             
@@ -809,14 +831,21 @@ export default {
             }).join('<br>')
             
             // 构建授权园区详细信息（用于显示完整信息）
-            const authorizedParksDetail = allParks.map(park => ({
-              parkId: park.parkId,
-              parkName: park.parkName,
-              hasPermission: park.hasPermission,
-              credentialInfo: parkResults[park.parkId]?.vehicles || [],
-              // 添加该园区对应的personId
-              personId: parkPersonIds[park.parkId] || ''
-            }))
+            const authorizedParksDetail = allParks.map(park => {
+              const vehicles = parkResults[park.parkId]?.vehicles || []
+              return {
+                parkId: park.parkId,
+                parkName: park.parkName,
+                hasPermission: park.hasPermission,
+                credentialInfoList: vehicles.map(v => ({
+                  credentialNo: v.plateNumber,
+                  credentialType: v.plateColor,
+                  status: v.vehicleStatus
+                })),
+                // 添加该园区对应的personId
+                personId: parkPersonIds[park.parkId] || ''
+              }
+            })
             
             // 生成授权车辆显示文本
             let vehicleDisplayText = '无'
@@ -829,6 +858,7 @@ export default {
               id: personInfo.mfId,
               name: personInfo.name,
               department: personInfo.department,
+              empStatus: personInfo.empStatusNmNew, // 员工状态
               vehicle: vehicleDisplayText, // 显示所有授权车辆，无则显示"无"
               parkName: authorizedParksText, // 显示所有园区及权限状态
               authorizedParks: authorizedParksText, // 兼容原有字段
@@ -849,6 +879,7 @@ export default {
               id: personInfo.mfId,
               name: personInfo.name,
               department: personInfo.department,
+              empStatus: personInfo.empStatusNmNew, // 员工状态
               vehicle: '查询失败',
               parkName: '查询失败',
               authorizedParks: '查询失败',
@@ -877,6 +908,14 @@ export default {
      */
     async searchPersonByNameData() {
       try {
+        // 确保园区配置已加载
+        console.log('搜索前检查 parkConfigs:', JSON.stringify(this.parkConfigs))
+        if (Object.keys(this.parkConfigs).length === 0) {
+          await parkDataService.initParkConfigs()
+          this.parkConfigs = parkDataService.parkConfigs
+          console.log('initParkConfigs 后 parkConfigs:', JSON.stringify(this.parkConfigs))
+        }
+        
         const searchQuery = this.searchQuery.trim()
         
         // 按姓名搜索
@@ -902,9 +941,9 @@ export default {
             console.log(`步骤3（按姓名）、查询 ${personInfo.name} 的各园区车牌凭证结果:`, parkResults)
             
             // 获取所有园区信息
-            const allParks = Object.keys(jieLinkSystemConfigs).map(parkId => ({
+            const allParks = Object.keys(this.jieLinkSystemConfigs).map(parkId => ({
               parkId,
-              parkName: jieLinkSystemConfigs[parkId]?.parkName || parkId,
+              parkName: this.jieLinkSystemConfigs[parkId]?.parkName || parkId,
               hasPermission: false // 默认没有权限
             }))
             
@@ -951,14 +990,21 @@ export default {
             }).join('<br>')
             
             // 构建授权园区详细信息（用于显示完整信息）
-            const authorizedParksDetail = allParks.map(park => ({
-              parkId: park.parkId,
-              parkName: park.parkName,
-              hasPermission: park.hasPermission,
-              credentialInfo: parkResults[park.parkId]?.vehicles || [],
-              // 添加该园区对应的personId
-              personId: parkPersonIds[park.parkId] || ''
-            }))
+            const authorizedParksDetail = allParks.map(park => {
+              const vehicles = parkResults[park.parkId]?.vehicles || []
+              return {
+                parkId: park.parkId,
+                parkName: park.parkName,
+                hasPermission: park.hasPermission,
+                credentialInfoList: vehicles.map(v => ({
+                  credentialNo: v.plateNumber,
+                  credentialType: v.plateColor,
+                  status: v.vehicleStatus
+                })),
+                // 添加该园区对应的personId
+                personId: parkPersonIds[park.parkId] || ''
+              }
+            })
             
             // 生成授权车辆显示文本
             let vehicleDisplayText = '无'
@@ -971,6 +1017,7 @@ export default {
               id: personInfo.mfId,
               name: personInfo.name,
               department: personInfo.department,
+              empStatus: personInfo.empStatusNmNew, // 员工状态
               vehicle: vehicleDisplayText, // 显示所有授权车辆，无则显示"无"
               parkName: authorizedParksText, // 显示所有园区及权限状态
               authorizedParks: authorizedParksText, // 兼容原有字段
@@ -991,6 +1038,7 @@ export default {
               id: personInfo.mfId,
               name: personInfo.name,
               department: personInfo.department,
+              empStatus: personInfo.empStatusNmNew, // 员工状态
               vehicle: '查询失败',
               parkName: '查询失败',
               authorizedParks: '查询失败',
@@ -1067,9 +1115,9 @@ export default {
             }
             
             // 获取所有园区信息
-            const allParks = Object.keys(jieLinkSystemConfigs).map(parkId => ({
+            const allParks = Object.keys(this.jieLinkSystemConfigs).map(parkId => ({
               parkId,
-              parkName: jieLinkSystemConfigs[parkId]?.parkName || parkId,
+              parkName: this.jieLinkSystemConfigs[parkId]?.parkName || parkId,
               hasPermission: false // 默认没有权限
             }))
             
@@ -1078,12 +1126,15 @@ export default {
               const parkIndex = allParks.findIndex(park => park.parkId === credential.parkId)
               if (parkIndex !== -1) {
                 allParks[parkIndex].hasPermission = true
-                allParks[parkIndex].credentialInfo = {
+                if (!allParks[parkIndex].credentialInfoList) {
+                  allParks[parkIndex].credentialInfoList = []
+                }
+                allParks[parkIndex].credentialInfoList.push({
                   credentialNo: credential.credentialNo,
                   credentialType: credential.credentialType,
                   status: credential.status,
                   issueTime: credential.issueTime
-                }
+                })
               }
             })
             
@@ -1101,13 +1152,14 @@ export default {
               parkId: park.parkId,
               parkName: park.parkName,
               hasPermission: park.hasPermission,
-              credentialInfo: park.credentialInfo || null
+              credentialInfoList: park.credentialInfoList || []
             }))
             
             resultData.push({
               id: personInfo.mfId,
               name: personInfo.name,
               department: personInfo.department || '未知部门',
+              empStatus: personInfo.empStatusNmNew, // 员工状态
               vehicle: personData.credentials[0].credentialNo, // 显示车牌号
               authorizedGates: 0, // 需要从后端获取实际值
               status: '有效',
@@ -1128,9 +1180,9 @@ export default {
             const firstCredential = personData.credentials[0]
             
             // 构建基础园区信息
-            const allParks = Object.keys(jieLinkSystemConfigs).map(parkId => ({
+            const allParks = Object.keys(this.jieLinkSystemConfigs).map(parkId => ({
               parkId,
-              parkName: jieLinkSystemConfigs[parkId]?.parkName || parkId,
+              parkName: this.jieLinkSystemConfigs[parkId]?.parkName || parkId,
               hasPermission: parkId === firstCredential.parkId
             }))
             
@@ -1146,6 +1198,7 @@ export default {
               id: firstCredential.personId,
               name: firstCredential.personName,
               department: '未知部门',
+              empStatus: '', // 精确匹配失败，无法获取员工状态
               vehicle: firstCredential.credentialNo,
               authorizedGates: 0,
               status: '有效',
@@ -1173,48 +1226,96 @@ export default {
      * 获取指定园区的套餐列表
      */
     getParkPackages(parkId) {
-      const config = jieLinkSystemConfigs[parkId]
+      const config = this.jieLinkSystemConfigs[parkId]
       return config?.packages || []
     },
-    
+
+    /**
+     * 获取园区的已选套餐代码列表
+     */
+    getSelectedPackageCodes(parkId) {
+      return this.selectedPackages[parkId] || []
+    },
+
+    /**
+     * 检查指定园区的套餐是否已选中
+     */
+    isPackageSelected(parkId, packageCode) {
+      const parkPackages = this.getSelectedPackageCodes(parkId)
+      return parkPackages.includes(packageCode)
+    },
+
+    /**
+     * 添加套餐选择
+     */
+    addPackageSelection(parkId, packageCode) {
+      if (!this.selectedPackages[parkId]) {
+        this.selectedPackages[parkId] = []
+      }
+      const parkPackages = this.selectedPackages[parkId]
+      if (!parkPackages.includes(packageCode)) {
+        parkPackages.push(packageCode)
+      }
+    },
+
+    /**
+     * 移除指定园区的套餐选择
+     */
+    removePackageSelection(parkId, packageCode) {
+      const parkPackages = this.selectedPackages[parkId]
+      if (parkPackages) {
+        const index = parkPackages.indexOf(packageCode)
+        if (index > -1) {
+          parkPackages.splice(index, 1)
+        }
+        if (parkPackages.length === 0) {
+          this.$delete(this.selectedPackages, parkId)
+        }
+      }
+    },
+
+    /**
+     * 清空指定园区的所有套餐选择
+     */
+    clearParkPackages(parkId) {
+      this.$delete(this.selectedPackages, parkId)
+    },
+
+    /**
+     * 清空所有套餐选择
+     */
+    clearAllPackageSelections() {
+      this.selectedPackages = {}
+    },
+
     /**
      * 获取园区已选套餐名称
      */
     getSelectedPackageName(parkId) {
       const parkPackages = this.getParkPackages(parkId)
-      const selectedPackage = parkPackages.find(pkg => 
-        this.selectedPackages.includes(pkg.code)
+      const selectedCodes = this.getSelectedPackageCodes(parkId)
+      if (selectedCodes.length === 0) return '选择套餐'
+      const selectedPackage = parkPackages.find(pkg =>
+        selectedCodes.includes(pkg.code)
       )
       return selectedPackage ? selectedPackage.name : '选择套餐'
     },
-    
+
     /**
      * 切换园区选择状态
      */
     toggleGateSelection(gate) {
       const isSelected = this.selectedGates.includes(gate.id)
-      
+
       if (isSelected) {
-        // 取消选择园区：移除园区和对应的套餐
         const index = this.selectedGates.indexOf(gate.id)
         this.selectedGates.splice(index, 1)
-        
-        // 移除该园区下的套餐
-        const parkPackages = this.getParkPackages(gate.parkId)
-        parkPackages.forEach(pkg => {
-          const packageIndex = this.selectedPackages.indexOf(pkg.code)
-          if (packageIndex > -1) {
-            this.selectedPackages.splice(packageIndex, 1)
-          }
-        })
+        this.clearParkPackages(gate.parkId)
       } else {
-        // 选择园区：添加园区并默认选择第一个套餐
         this.selectedGates.push(gate.id)
-        
-        // 如果套餐，默认选择第一个
         const parkPackages = this.getParkPackages(gate.parkId)
-        if (parkPackages.length > 0 && !this.selectedPackages.includes(parkPackages[0].code)) {
-          this.selectedPackages.push(parkPackages[0].code)
+        if (parkPackages.length > 0) {
+          this.addPackageSelection(gate.parkId, parkPackages[0].code)
         }
       }
     },
@@ -1230,26 +1331,14 @@ export default {
      * 处理套餐选择（单选）
      */
     handlePackageSelect(command) {
-      // 获取当前园区的所有套餐
-      const parkPackages = this.getParkPackages(command.parkId)
+      const { parkId, packageCode } = command
+      const parkPackages = this.getParkPackages(parkId)
+      const isCurrentlySelected = this.isPackageSelected(parkId, packageCode)
 
-      
-      // 检查当前套餐是否已被选中
-      const isCurrentlySelected = this.selectedPackages.includes(command.packageCode)
-      
       if (isCurrentlySelected) {
-        // 如果当前套餐已被选中，则取消选择
-        const index = this.selectedPackages.indexOf(command.packageCode)
-        this.selectedPackages.splice(index, 1)
-        
-        // 检查该园区是否还有其他已选套餐
-        const hasOtherSelectedPackages = parkPackages.some(pkg => 
-          pkg.code !== command.packageCode && this.selectedPackages.includes(pkg.code)
-        )
-        
-        if (!hasOtherSelectedPackages) {
-          // 如果没有其他已选套餐，则取消选择该园区
-          const parkGates = this.filteredGates.filter(gate => gate.parkId === command.parkId)
+        this.removePackageSelection(parkId, packageCode)
+        if (this.getSelectedPackageCodes(parkId).length === 0) {
+          const parkGates = this.filteredGates.filter(gate => gate.parkId === parkId)
           parkGates.forEach(gate => {
             const gateIndex = this.selectedGates.indexOf(gate.id)
             if (gateIndex > -1) {
@@ -1258,21 +1347,11 @@ export default {
           })
         }
       } else {
-        // 如果当前套餐未被选中，则先移除该园区下所有已选套餐（实现单选）
-      parkPackages.forEach(pkg => {
-        const index = this.selectedPackages.indexOf(pkg.code)
-        if (index > -1) {
-          this.selectedPackages.splice(index, 1)
-        }
-      })
-        
-        // 选择新套餐
-        this.selectedPackages.push(command.packageCode)
-        
-        // 确保当前道闸被选中
-        // 注意：这里应该只选中当前操作的道闸，而不是所有属于该园区的道闸
-        // 找到当前操作的道闸（通过园区ID匹配）
-        const currentGate = this.filteredGates.find(gate => gate.parkId === command.parkId)
+        parkPackages.forEach(pkg => {
+          this.removePackageSelection(parkId, pkg.code)
+        })
+        this.addPackageSelection(parkId, packageCode)
+        const currentGate = this.filteredGates.find(gate => gate.parkId === parkId)
         if (currentGate && !this.selectedGates.includes(currentGate.id)) {
           this.selectedGates.push(currentGate.id)
         }
@@ -1366,7 +1445,7 @@ export default {
         }
 
         const credentials = []
-        const parkIds = Object.keys(jieLinkSystemConfigs)
+        const parkIds = Object.keys(this.jieLinkSystemConfigs)
         
         // 遍历所有园区进行查询
         for (const parkId of parkIds) {
@@ -1374,20 +1453,12 @@ export default {
             console.log(`正在查询园区 ${parkId} 的车牌凭证:`, plateNo)
             
             // 调用捷顺API 5.5.10接口：查询所有凭证信息（通过凭证号码筛选）
-            const requestData = JSON.stringify({
-              pageIndex: 1,
-              pageSize: 100, // 设置较大的页面大小以确保获取所有匹配结果
-              voucherNo: plateNo.trim()
-            })
-
-            console.log(`发送请求数据:`, requestData)
-
-            const response = await jieLinkSystemManager.post(parkId, '/base/vouchers', requestData)
+            const response = await jieLinkService.getVoucherList(parkId, plateNo.trim(), 1, 100)
 
             console.log(`园区 ${parkId} 查询车牌凭证响应:`, response)
 
-            if (response.data && response.data.code === '0' && response.data.data) {
-              const resultData = response.data.data
+            if (response.code === '0' && response.data) {
+              const resultData = response.data
               
               // 检查是否有凭证列表数据
               if (resultData.voucherList && Array.isArray(resultData.voucherList)) {
@@ -1397,7 +1468,7 @@ export default {
                   if (voucherData.voucherNo && voucherData.personName) {
                     credentials.push({
                       parkId: parkId,
-                      parkName: jieLinkSystemConfigs[parkId]?.parkName || parkId,
+                      parkName: this.jieLinkSystemConfigs[parkId]?.parkName || parkId,
                       credentialNo: voucherData.voucherNo,
                       credentialType: voucherData.voucherType,
                       personId: voucherData.personNo,
@@ -1417,7 +1488,7 @@ export default {
                 console.log(`园区 ${parkId} 未查询到车牌 ${plateNo} 的凭证信息`)
               }
             } else {
-              console.log(`园区 ${parkId} 查询凭证信息API返回异常:`, response.data)
+              console.log(`园区 ${parkId} 查询凭证信息API返回异常:`, response)
             }
           } catch (error) {
             console.error(`查询园区 ${parkId} 的车牌凭证失败:`, error)
@@ -1488,7 +1559,7 @@ export default {
     async queryVehicleCredentialsByPerson(personInfo) {
       try {
         // 获取所有园区配置
-        const parkIds = Object.keys(jieLinkSystemConfigs)
+        const parkIds = Object.keys(this.jieLinkSystemConfigs)
         
         // 存储每个园区的查询结果
         const parkResults = {}
@@ -1499,13 +1570,11 @@ export default {
             // 调用捷顺API 5.5.1接口查询人员信息
             // compareRule参数需要是字符串格式的JSON，例如：'{"personName":"张三"}'
             const compareRule = JSON.stringify({personName: personInfo.name})
-            const response = await jieLinkSystemManager.getPersonList(parkId, 1, 100, compareRule)
+            const response = await jieLinkService.getPersonList(parkId, 1, 100, compareRule)
             
-            if (response.data && response.data.code === '0') {
-              let personList = response.data.data?.personList || []
+            if (response.code === '0') {
+              let personList = response.data?.personList || []
 
-              console.log(`步骤2（按姓名）、园区 ${parkId} 查询 ${personInfo.name} 的人员列表:`, personList)
-              
               // 检查姓名一致性：园区道闸系统使用模糊查询，需要验证返回人员姓名是否与查询姓名一致
               if (personList.length > 0) {
                 // 过滤掉姓名不一致的人员（园区系统可能返回相似但不完全匹配的人员）
@@ -1570,7 +1639,7 @@ export default {
                 hasAuthorization: hasAuth,
                 hasDuplicateNames: personList.length > 1,
                 vehicles: vehicles,
-                parkName: jieLinkSystemConfigs[parkId]?.parkName || parkId,
+                parkName: this.jieLinkSystemConfigs[parkId]?.parkName || parkId,
                 personList: personList // 存储完整的人员列表，包含personId
               }
             } else {
@@ -1579,7 +1648,7 @@ export default {
                 hasAuthorization: false,
                 hasDuplicateNames: false,
                 vehicles: [],
-                parkName: jieLinkSystemConfigs[parkId]?.parkName || parkId
+                parkName: this.jieLinkSystemConfigs[parkId]?.parkName || parkId
               }
             }
           } catch (parkError) {
@@ -1589,7 +1658,7 @@ export default {
               hasAuthorization: false,
               hasDuplicateNames: false,
               vehicles: [],
-              parkName: jieLinkSystemConfigs[parkId]?.parkName || parkId,
+              parkName: this.jieLinkSystemConfigs[parkId]?.parkName || parkId,
               error: true
             }
           }
@@ -1601,12 +1670,12 @@ export default {
         console.error('查询人员车牌凭证失败:', error)
         // 发生错误时返回空对象
         const emptyResults = {}
-        Object.keys(jieLinkSystemConfigs).forEach(parkId => {
+        Object.keys(this.jieLinkSystemConfigs).forEach(parkId => {
           emptyResults[parkId] = {
             hasAuthorization: false,
             hasDuplicateNames: false,
             vehicles: [],
-            parkName: jieLinkSystemConfigs[parkId]?.parkName || parkId,
+            parkName: this.jieLinkSystemConfigs[parkId]?.parkName || parkId,
             error: true
           }
         })
@@ -1619,7 +1688,7 @@ export default {
      */
     getAllPackages() {
       const allPackages = []
-      Object.entries(jieLinkSystemConfigs).forEach(([parkId, config]) => {
+      Object.entries(this.jieLinkSystemConfigs).forEach(([parkId, config]) => {
         if (config.packages && config.packages.length > 0) {
           allPackages.push(...config.packages)
         }
@@ -1721,7 +1790,7 @@ export default {
             
             // 调用5.5.3接口新增人员资料
             this.$message.info(`正在为园区 ${selectedPark.name} 新增人员资料...`)
-            const addPersonResult = await jieLinkSystemManager.addPerson(selectedPark.parkId, personData)
+            const addPersonResult = await jieLinkService.addPerson(selectedPark.parkId, personData)
             
             if (addPersonResult.data.code === '0') {
               // 获取新增人员的personId
@@ -1871,21 +1940,19 @@ export default {
      * 获取当前选择的套餐
      */
     getSelectedPackage() {
-      if (this.selectedPackages.length === 0) return null
-      
-      // 获取第一个选择的套餐
-      const firstPackageCode = this.selectedPackages[0]
-      
-      // 在所有园区配置中查找对应的套餐
-      for (const [parkId, config] of Object.entries(jieLinkSystemConfigs)) {
-        if (config.packages) {
-          const foundPackage = config.packages.find(pkg => pkg.code === firstPackageCode)
-          if (foundPackage) {
-            return foundPackage
-          }
-        }
+      const parkIds = Object.keys(this.selectedPackages)
+      if (parkIds.length === 0) return null
+
+      const firstParkId = parkIds[0]
+      const selectedCodes = this.getSelectedPackageCodes(firstParkId)
+      if (selectedCodes.length === 0) return null
+
+      const firstPackageCode = selectedCodes[0]
+      const config = this.jieLinkSystemConfigs[firstParkId]
+      if (config?.packages) {
+        return config.packages.find(pkg => pkg.code === firstPackageCode)
       }
-      
+
       return null
     },
     
@@ -1895,7 +1962,7 @@ export default {
     handleDialogClose() {
       this.currentEditUser = {}
       this.selectedGates = []
-      this.selectedPackages = []
+      this.clearAllPackageSelections()
       this.showPersonInfoForm = false
       this.showVehicleForm = false
       this.resetPersonInfoForm()
@@ -1946,33 +2013,26 @@ export default {
      * 一键全选所有园区
      */
     selectAllGates() {
-      // 清空当前选择
       this.selectedGates = []
-      this.selectedPackages = []
-      
-      // 选择所有园区
+      this.clearAllPackageSelections()
+
       this.gates.forEach(gate => {
         this.selectedGates.push(gate.id)
-        
-        // 为每个园区选择第一个套餐
         const parkPackages = this.getParkPackages(gate.parkId)
         if (parkPackages.length > 0) {
-          const firstPackage = parkPackages[0]
-          if (!this.selectedPackages.includes(firstPackage.code)) {
-            this.selectedPackages.push(firstPackage.code)
-          }
+          this.addPackageSelection(gate.parkId, parkPackages[0].code)
         }
       })
-      
+
       this.$message.success(`已全选 ${this.gates.length} 个园区`)
     },
-    
+
     /**
      * 一键取消所有园区
      */
     clearAllGates() {
       this.selectedGates = []
-      this.selectedPackages = []
+      this.clearAllPackageSelections()
       this.$message.success('已取消所有园区选择')
     },
     
@@ -1984,7 +2044,7 @@ export default {
       const gates = []
       let gateId = 1
       
-      Object.entries(jieLinkSystemConfigs).forEach(([parkId, config]) => {
+      Object.entries(this.jieLinkSystemConfigs).forEach(([parkId, config]) => {
         const area = config.area
         const gateNames = [config.parkName]
         
@@ -2015,7 +2075,7 @@ export default {
       // 使用Set去重，确保value值唯一
       const uniqueOptions = new Set()
       
-      Object.entries(jieLinkSystemConfigs).forEach(([parkId, config]) => {
+      Object.entries(this.jieLinkSystemConfigs).forEach(([parkId, config]) => {
         // 使用area作为value值确保唯一性，使用config.area作为显示标签
         if (!uniqueOptions.has(config.area)) {
           options.push({

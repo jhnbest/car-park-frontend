@@ -6,7 +6,7 @@
         <h2 class="login-title">厦门航空园区车辆道闸统一管理平台</h2>
       </div>
       
-      <el-form class="login-form" :model="loginForm" :rules="loginRules" ref="loginForm">
+      <el-form class="login-form" :model="loginForm" :rules="loginRules" ref="loginForm" @submit.native.prevent @keyup.enter.native="handleLogin">
         <el-form-item prop="username">
           <el-input
             prefix-icon="el-icon-user"
@@ -22,7 +22,6 @@
             v-model="loginForm.password"
             placeholder="请输入密码"
             size="large"
-            @keyup.enter="handleLogin"
           >
             <i 
               slot="suffix" 

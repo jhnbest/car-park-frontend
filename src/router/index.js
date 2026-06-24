@@ -2,10 +2,12 @@ import Vue from 'vue'
 import VueRouter from 'vue-router'
 import Dashboard from '@/views/Dashboard'
 import Permission from '@/views/Permission'
+import PermissionApply from '@/views/PermissionApply'
 import Organization from '@/views/Organization'
 import Setting from '@/views/Setting'
 import Scheduler from '@/views/Scheduler'
 import Login from '@/views/Login'
+import AuditLog from '@/views/AuditLog'
 import store from '@/store'
 
 Vue.use(VueRouter)
@@ -30,6 +32,12 @@ const routes = [
     meta: { requireAuth: true }
   },
   {
+    path: '/permission-apply',
+    name: 'PermissionApply',
+    component: PermissionApply,
+    meta: { requireAuth: true }
+  },
+  {
     path: '/organization',
     name: 'Organization',
     component: Organization,
@@ -45,6 +53,12 @@ const routes = [
     path: '/scheduler',
     name: 'Scheduler',
     component: Scheduler,
+    meta: { requireAuth: true }
+  },
+  {
+    path: '/audit-log',
+    name: 'AuditLog',
+    component: AuditLog,
     meta: { requireAuth: true }
   }
 ]

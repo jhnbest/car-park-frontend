@@ -16,13 +16,28 @@
       <i class="el-icon-lock icon"></i>
       <span>权限管理</span>
     </div>
-    <div 
-      class="nav-item" 
+    <div class="nav-item" 
       :class="{'active': activeView === 'Scheduler'}"
       @click="$emit('change-view', 'Scheduler')"
     >
       <i class="el-icon-time icon"></i>
       <span>定时任务</span>
+    </div>
+    <div
+      class="nav-item"
+      :class="{'active': activeView === 'PermissionApply'}"
+      @click="$emit('change-view', 'PermissionApply')"
+    >
+      <i class="el-icon-edit-outline icon"></i>
+      <span>权限申请</span>
+    </div>
+    <div
+      class="nav-item"
+      :class="{'active': activeView === 'AuditLog'}"
+      @click="$emit('change-view', 'AuditLog')"
+    >
+      <i class="el-icon-document icon"></i>
+      <span>操作日志</span>
     </div>
   </div>
 </template>

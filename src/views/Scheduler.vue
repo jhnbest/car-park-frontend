@@ -144,14 +144,15 @@
         </el-table-column>
         <el-table-column prop="task_name" label="任务" width="150">
           <template slot-scope="scope">
-            <el-tag :type="scope.row.task_name === 'organizationSync' ? 'primary' : 'success'" size="small">
-              {{ scope.row.task_name === 'organizationSync' ? '机构同步' : '人员同步' }}
+            <el-tag :type="getTaskTagType(scope.row.task_name)" size="small">
+              {{ getTaskDisplayName(scope.row.task_name) }}
             </el-tag>
           </template>
         </el-table-column>
         <el-table-column prop="sync_type" label="类型" width="80">
           <template slot-scope="scope">
-            {{ scope.row.sync_type === 'full' ? '全量' : '增量' }}
+            <span v-if="scope.row.sync_type">{{ scope.row.sync_type === 'full' ? '全量' : '增量' }}</span>
+            <span v-else>-</span>
           </template>
         </el-table-column>
         <el-table-column prop="status" label="状态" width="80">
@@ -221,6 +222,19 @@ export default {
             sync: '/sync/gateway/person/sync',
             status: '/sync/gateway/status'
           }
+        },
+        {
+          name: '授权车辆缓存同步',
+          type: 'parkCache',
+          schedule: '每12小时 (0点, 12点)',
+          status: true,
+          lastRunTime: null,
+          lastResult: null,
+          syncing: false,
+          api: {
+            sync: '/jielink/parks/sync',
+            status: '/jielink/parks/cache'
+          }
         }
       ],
       logs: [],
@@ -264,7 +278,17 @@ export default {
       try {
         const response = await http.get('/sync/logs', { page: 1, pageSize: 20 })
         if (response.success) {
-          this.logs = response.data || []
+          const logs = response.data || []
+          logs.forEach(log => {
+            if (log.task_name === 'parkCacheSync') {
+              log.task_name = '授权车辆缓存同步'
+            } else if (log.task_name === 'organizationSync') {
+              log.task_name = '机构数据同步'
+            } else if (log.task_name === 'personSync') {
+              log.task_name = '人员数据同步'
+            }
+          })
+          this.logs = logs
         }
       } catch (error) {
         console.error('加载同步日志失败:', error)
@@ -277,6 +301,10 @@ export default {
       await this.loadLogs()
     },
     async toggleTask(task) {
+      if (task.type === 'parkCache') {
+        this.$message.info('该任务为系统定时任务，无法手动切换状态')
+        return
+      }
       try {
         const action = task.status ? 'start' : 'stop'
         await http.post(`/sync/gateway/task/${action}`, {
@@ -338,6 +366,18 @@ export default {
         minute: '2-digit',
         second: '2-digit'
       })
+    },
+    getTaskTagType(taskName) {
+      if (taskName === '机构数据同步' || taskName === 'organizationSync') return 'primary'
+      if (taskName === '人员数据同步' || taskName === 'personSync') return 'success'
+      if (taskName === '授权车辆缓存同步' || taskName === 'parkCacheSync') return 'warning'
+      return 'info'
+    },
+    getTaskDisplayName(taskName) {
+      if (taskName === '机构数据同步' || taskName === 'organizationSync') return '机构同步'
+      if (taskName === '人员数据同步' || taskName === 'personSync') return '人员同步'
+      if (taskName === '授权车辆缓存同步' || taskName === 'parkCacheSync') return '缓存同步'
+      return taskName || '未知任务'
     },
     clearLogs() {
       this.logs = []

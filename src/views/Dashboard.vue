@@ -1,30 +1,37 @@
 <template>
   <div class="dashboard-view">
-    <div class="stats-container">
-      <StatsCard 
-        v-for="stat in stats" 
-        :key="stat.title"
-        :stat="stat"
+    <div v-if="loading" class="loading-container">
+      <i class="el-icon-loading loading-spinner"></i>
+      <p>正在加载数据，请稍候...</p>
+    </div>
+    
+    <template v-else>
+      <div class="stats-container">
+        <StatsCard 
+          v-for="stat in stats" 
+          :key="stat.title"
+          :stat="stat"
+        />
+      </div>
+
+      <div class="dashboard-toolbar">
+        <span>园区列表</span>
+      </div>
+
+      <div class="card-grid">
+        <ParkCard 
+          v-for="park in parks" 
+          :key="park.id"
+          :park="park"
+          @update:park="onParkDataUpdate"
+        />
+      </div>
+
+      <el-empty 
+        v-if="parks.length === 0" 
+        description="暂无园区数据"
       />
-    </div>
-
-    <div class="dashboard-toolbar">
-      <span>园区列表</span>
-    </div>
-
-    <div class="card-grid">
-      <ParkCard 
-        v-for="park in parks" 
-        :key="park.id"
-        :park="park"
-        @update:park="onParkDataUpdate"
-      />
-    </div>
-
-    <el-empty 
-      v-if="parks.length === 0 && !loading" 
-      description="暂无园区数据"
-    />
+    </template>
   </div>
 </template>
 
@@ -52,17 +59,29 @@ export default {
   mounted() {
     this.initJieLinkSystems()
     this.loadDashboardData()
+
+    parkDataService.setStatsCallback((newStats) => {
+      this.stats = newStats
+    })
   },
   methods: {
     /**
      * 初始化捷顺科技道闸系统对接API
      * 在应用启动时调用，确保所有组件都能使用API
+     * 优先使用后端配置，以后端 park-api-config.json 为准
      */
     async initJieLinkSystems() {
       try {
-        await initJieLinkSystems()
+        await parkDataService.initParkConfigs()
+        const configs = parkDataService.parkConfigs
+        if (configs && Object.keys(configs).length > 0) {
+          initJieLinkSystems(configs)
+        } else {
+          await initJieLinkSystems()
+        }
       } catch (error) {
-        this.$message.error('系统初始化失败，请检查配置')
+        console.error('系统初始化失败:', error)
+        await initJieLinkSystems()
       }
     },
     /**
@@ -118,6 +137,24 @@ export default {
 <style scoped>
 .dashboard-view {
   padding: 20px;
+}
+
+.loading-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 400px;
+  color: #909399;
+}
+
+.loading-spinner {
+  font-size: 48px;
+  margin-bottom: 20px;
+}
+
+.loading-container p {
+  font-size: 16px;
 }
 
 .dashboard-header {

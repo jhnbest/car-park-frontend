@@ -25,8 +25,15 @@
           </span>
         </div>
       </div>
-      <div class="vehicle-note">
-        <span class="note-text">仅统计一人一车的情况</span>
+      <div class="park-info">
+        <div class="park-info-label">授权人员</div>
+        <div class="park-info-value">
+          <span v-if="park.personCount >= 0">{{ park.personCount }}人</span>
+          <span v-else class="loading-text">
+            <i class="el-icon-loading"></i>
+            正在获取中...
+          </span>
+        </div>
       </div>
       <div class="park-info">
         <div class="park-info-label">当前场内车辆</div>

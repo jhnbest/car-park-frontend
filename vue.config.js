@@ -6,7 +6,7 @@ module.exports = defineConfig({
   
   /**
    * 开发服务器配置
-   * 配置代理将API请求转发到本地3000端口的后端服务
+   * 配置代理将API请求转发到本地20000端口的后端服务
    */
   devServer: {
     port: 8080, // 前端开发服务器端口
@@ -71,7 +71,7 @@ module.exports = defineConfig({
       
       // 原有后端API代理（放在园区代理之后）
       '/api': {
-        target: 'http://localhost:3000',
+        target: 'http://localhost:20000',
         changeOrigin: true,
         secure: false,
         pathRewrite: {
